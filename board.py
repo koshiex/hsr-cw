@@ -35,6 +35,8 @@ POSITION_ICON = (24, -46, 44, -20)  # top-right position icon; red fill = wrong 
 RED_ICON_MIN_PX = 15
 ITEM_RING_HALVES = range(28, 36)
 ITEM_RING_MIN = 0.25  # share of light-grey pixels on the item tile frame; empty slots score 0
+TOOLTIP_BOX = (900, 110, 1220, 200)  # title area of an item tooltip
+TOOLTIP_MIN_DIFF = 25
 BOND_LIT = 200
 STREAK_BOX = (1194, 744, 1232, 784)
 CHEST_MAX = 8
@@ -140,7 +142,7 @@ def slots_line(view: Image.Image, rows: list[parse.Row]) -> str:
 def bond_line(view: Image.Image, bond: parse.BondRow) -> str:
     """Lit thresholds are bright, unlit grey; an inactive bond shows "count/next" all grey."""
     if not bond.thresholds:
-        return bond.name
+        return bond.name if bond.name in parse.UNIQUE_BONDS else f"{bond.name} ?/? (thresholds not read)"
     x, y, w, h = bond.box
     bright = (np.asarray(view.crop((x, y, x + w, y + h)), dtype=np.int16).max(axis=2) > BOND_LIT).any(axis=0)
     text = bond.thresholds
@@ -207,14 +209,37 @@ def buy_cards(slots: list[int], cards: list[tuple[str, str]]) -> tuple[list[str]
     Purchases ignore the gold floor (it guards rerolls and XP); a wanted copy is what the gold is for.
     Returns (bought names, gold after, blocked) - blocked when a tap did not buy (full bench, animation).
     """
+    gold_before = read_gold(d.grab())
     d.run("; ".join(f"tap shop{i}; wait 0.7" for i in slots))
     img = d.grab()
     after = ocr.shop_cards(img)
-    bought = [cards[i - 1][0] for i in slots if not after[i - 1][0]]
-    blocked = len(bought) < len(slots)
+    gold_after = read_gold(img)
+    others = [j for j in range(1, len(cards) + 1) if j not in slots]
+    # A full bench dims the whole shop: then an unreadable slot proves nothing; count purchases by the gold spent.
+    dimmed = any(cards[j - 1][0] and not after[j - 1][0] for j in others)
+    if dimmed:
+        bought = bought_by_gold(slots, cards, gold_before, gold_after)
+    else:
+        bought = [cards[i - 1][0] for i in slots if not after[i - 1][0]]
+    blocked = dimmed or len(bought) < len(slots)
     if blocked:
-        print("some purchases did not go through (bench full or an animation): sell or deploy, then retry")
-    return bought, read_gold(img), blocked
+        print("some purchases did not go through or the bench is now full: sell or deploy, then retry")
+    return bought, gold_after, blocked
+
+
+def bought_by_gold(slots: list[int], cards: list[tuple[str, str]], before: int | None, after: int | None) -> list[str]:
+    """Slots bought, in tap order, whose costs add up to the gold spent (unknown gold: the first slot only)."""
+    if before is None or after is None:
+        return [cards[slots[0] - 1][0]]
+    spent, bought = before - after, []
+    for i in slots:
+        digits = re.sub(r"\D", "", cards[i - 1][1])
+        cost = int(digits[0]) if digits else 1
+        if spent < cost:
+            break
+        spent -= cost
+        bought.append(cards[i - 1][0])
+    return bought
 
 
 def cmd_roll(max_refreshes: str, *names: str) -> None:
@@ -269,8 +294,18 @@ def cmd_refresh(times: str = "1") -> None:
 
 
 def cmd_xp(times: str = "1") -> None:
+    """Buy XP TIMES times, never below HSR_FLOOR gold (default 50)."""
+    wanted = d.to_int(times, "TIMES", 1, 30)
+    floor = gold_floor()
     ensure_shop(False)
-    d.run("; ".join("tap buy_xp; wait 0.6" for _ in range(d.to_int(times, "TIMES", 1, 30))))
+    current = status()
+    if current.gold is None:
+        sys.exit(f"could not read gold, nothing bought: {current}")
+    affordable = max(0, min(wanted, (current.gold - floor) // XP_COST))
+    if affordable < wanted:
+        print(f"buying {affordable} of {wanted}: gold floor {floor} (HSR_FLOOR)")
+    if affordable:
+        d.run("; ".join("tap buy_xp; wait 0.6" for _ in range(affordable)))
     print(status())
     report()
 
@@ -281,15 +316,17 @@ def cmd_level(target: str) -> None:
     floor = gold_floor()
     ensure_shop(False)
     current = status()
+    buys = 0
     for _ in range(LEVEL_MAX_BUYS):
         if current.level is None or current.gold is None:
-            sys.exit(f"could not read level/gold, nothing bought: {current}")
+            sys.exit(f"could not read level/gold after {buys} XP purchases: {current}")
         if current.level >= goal:
             break
         if current.gold - XP_COST < floor:
             print(f"stopped at the gold floor {floor} (HSR_FLOOR)")
             break
         d.run("tap buy_xp; wait 0.8")
+        buys += 1
         current = status()
     print(current)
     report()
@@ -402,7 +439,7 @@ def item_prefs(prefs: tuple[str, ...]) -> list[str]:
     if prefs:
         return wanted_names(prefs, "item")
     env = [p.strip() for p in os.environ.get("HSR_ITEMS", "").split(",") if p.strip()]
-    return env or list(DEFAULT_ITEM_PREFS)
+    return wanted_names(tuple(env), "HSR_ITEMS") if env else list(DEFAULT_ITEM_PREFS)
 
 
 def open_chests(prefs: tuple[str, ...]) -> int:
@@ -457,15 +494,24 @@ def item_slots(view: Image.Image) -> list[str]:
     return [f"e{i}" for i in range(1, 10) if ring_score(view, *points[f"e{i}"]) >= ITEM_RING_MIN]
 
 
+def tooltip_opened(before: Image.Image, after: Image.Image) -> bool:
+    """The item tooltip covers TOOLTIP_BOX; decided by pixels, so an OCR miss cannot leave it open."""
+    a = np.asarray(before.crop(TOOLTIP_BOX), dtype=np.int16)
+    b = np.asarray(after.crop(TOOLTIP_BOX), dtype=np.int16)
+    return float(np.abs(a - b).mean()) > TOOLTIP_MIN_DIFF
+
+
 def list_items() -> list[tuple[str, str]]:
     ensure_shop(False)
     found = []
     for name in item_slots(grab_view()):
+        before = grab_view()
         d.run(f"tap {name}; wait 1")
-        title = parse.item_title(ocr.view_text(grab_view(), "ocr_item"))
-        if not title:
-            break  # no tooltip opened: do not press BACK on the bare board
-        found.append((name, " / ".join(title[:2])))
+        after = grab_view()
+        if not tooltip_opened(before, after):
+            break  # nothing opened: no BACK on the bare board (it would open a menu)
+        title = parse.item_title(ocr.view_text(after, "ocr_item"))
+        found.append((name, " / ".join(title[:2]) or "? (tooltip not read)"))
         d.back(0.8)
     close_layers()
     return found
@@ -495,8 +541,10 @@ def cmd_craft(src: str, dst: str) -> None:
     """Merge item SRC onto item DST. Slots (e1-e9) or client item names; names re-read the item column."""
     if not (is_item_slot(src) and is_item_slot(dst)):
         items = list_items()
-        dst = dst if is_item_slot(dst) else item_slot_by_name(items, wanted_names((dst,), "item")[0])
-        src = src if is_item_slot(src) else item_slot_by_name(items, wanted_names((src,), "item")[0], skip=dst)
+        if not is_item_slot(dst):
+            dst = item_slot_by_name(items, wanted_names((dst,), "item")[0], skip=src if is_item_slot(src) else None)
+        if not is_item_slot(src):
+            src = item_slot_by_name(items, wanted_names((src,), "item")[0], skip=dst)
         print(f"craft {src} -> {dst}")
     if src == dst:
         sys.exit("an item cannot be merged with itself")

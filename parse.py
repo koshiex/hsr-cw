@@ -22,6 +22,7 @@ SELECT_TEXT_Y0, SELECT_TEXT_Y1, SELECT_HALF_WIDTH = 300, 400, 105
 LOOT_Y0, LOOT_Y1 = 480, 600
 BOND_X0, BOND_X1, BOND_Y0, BOND_Y1 = 84, 115, 115, 650
 BOND_NAME_GAP = 30  # two-line names are ~20 px apart; the next bond's name is ~75 px below
+UNIQUE_BONDS = ("Навигатор", "Спаситель", "Любовь", "Первый игрок", "Верховная хранительница")  # no threshold line
 SUPPLY_CENTER_X, SUPPLY_STEP_X = 700, 270
 SUPPLY_ITEM_Y0, SUPPLY_ITEM_Y1 = 560, 615
 SUPPLY_NAME_Y0, SUPPLY_NAME_Y1 = 460, 500
@@ -148,8 +149,8 @@ def bond_rows(rows: list[Row]) -> list[BondRow]:
     for x, y, w, h, text in panel:
         numbers = re.sub(r"[^\d/]", "", text)
         if re.fullmatch(r"\d+(/\d+)+/?", numbers or "-") and not any(c.isalpha() for c in text):
-            if name_parts:
-                bonds.append(BondRow(" ".join(name_parts), clean_thresholds(numbers), (x, y, w, h)))
+            # OCR sometimes misses the name line: keep the thresholds under an unknown name
+            bonds.append(BondRow(" ".join(name_parts) or "?", clean_thresholds(numbers), (x, y, w, h)))
             name_parts = []
         elif any(c.isalpha() for c in text):
             if name_parts and last_name_y is not None and y - last_name_y > BOND_NAME_GAP:

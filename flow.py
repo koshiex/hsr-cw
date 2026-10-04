@@ -9,8 +9,9 @@ import board
 import device as d
 import ocr
 import parse
-from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES, ensure_shop,
-                    grab_view, is_auto_on, print_banner, report, skip_banners, state, view_from, wait_known)
+from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES,
+                    board_label_visible, ensure_shop, grab_view, is_auto_on, print_banner, report, skip_banners,
+                    state, view_from, wait_known)
 
 FIGHT_TIMEOUT_S = 400
 FIGHT_START_RETRIES = 3
@@ -101,7 +102,9 @@ def begin_fight() -> None:
     current = state(grab_view())
     if current == "unknown":
         current = wait_known(FIGHT_ATTACH_WAIT_S)  # cutscenes and loading read as unknown
-    if current in ("battle", "unknown", "result", "final"):
+    if current == "unknown" and not board_label_visible(grab_view()):
+        return  # no board underneath: a battle cutscene; attach and wait
+    if current in ("battle", "result", "final"):
         return
     if current == "notfull":
         d.tap("notfull_confirm" if force_fight() else "notfull_cancel", 2)

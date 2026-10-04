@@ -90,6 +90,11 @@ def state(view: Image.Image) -> str:
     return current
 
 
+def board_label_visible(view: Image.Image) -> bool:
+    """The «Вне поля» label alone: the board is underneath, possibly under an unrecognised overlay."""
+    return any(name == "board" and score <= d.TEMPLATE_MAX_DIFF for score, name in d.match_templates(view))
+
+
 def report(view: Image.Image | None = None, name: str = "s") -> str:
     view = view or grab_view()
     current = state(view)

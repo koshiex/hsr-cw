@@ -20,20 +20,31 @@ GAME_PACKAGE = "com.HoYoverse.hkrpgoversea"
 DEFAULT_DRAG_MS = 500
 DEFAULT_HOLD_MS = 800
 TEMPLATE_MAX_DIFF = 15.0
-ADB_TIMEOUT_S = 60  # longest batch: a fight start or a few dozen taps with waits
+ADB_TIMEOUT_S = 60  # single calls; input batches add their waits and gestures on top
+BATCH_SECONDS_PER_ACTION = 1.0
 
 
-def adb(*args: str) -> bytes:
-    """Run adb; a dropped Wi-Fi link hangs adb, so every call has a timeout."""
+def adb(*args: str, timeout: float = ADB_TIMEOUT_S) -> bytes:
+    """Run adb; a dropped Wi-Fi link hangs adb, so every call has a timeout (long batches pass their own)."""
     try:
-        result = subprocess.run(["adb", *args], capture_output=True, timeout=ADB_TIMEOUT_S)
+        result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
     except FileNotFoundError:
         sys.exit("adb not found in PATH")
     except subprocess.TimeoutExpired:
-        sys.exit(f"adb {' '.join(args)[:60]} timed out after {ADB_TIMEOUT_S} s: device disconnected? check `adb devices`")
+        sys.exit(f"adb {' '.join(args)[:60]} timed out after {timeout:.0f} s: device disconnected? check `adb devices`")
     if result.returncode != 0:
         sys.exit(f"adb {' '.join(args)[:60]} failed: {result.stderr.decode().strip()}")
     return result.stdout
+
+
+def to_float(value: str, name: str, low: float = 0, high: float = 10_000) -> float:
+    try:
+        number = float(value)
+    except ValueError:
+        sys.exit(f"{name} must be a number {low:g}-{high:g}, got {value!r}")
+    if not low <= number <= high:
+        sys.exit(f"{name} must be a number {low:g}-{high:g}, got {value!r}")
+    return number
 
 
 def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
@@ -45,9 +56,15 @@ def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
 
 def grab() -> Image.Image:
     """Full-resolution screenshot; screencap is gzipped on the device to halve USB transfer time."""
-    data = gzip.decompress(adb("exec-out", "screencap | gzip -1"))
-    width, height = struct.unpack("<II", data[:8])
+    raw = adb("exec-out", "screencap | gzip -1")
+    try:
+        data = gzip.decompress(raw)
+        width, height = struct.unpack("<II", data[:8])
+    except (OSError, EOFError, struct.error):
+        sys.exit(f"no screenshot from the device ({len(raw)} bytes): check `adb devices` and that the screen is on")
     header = len(data) - width * height * 4
+    if not width or not height or header < 0:
+        sys.exit(f"bad screenshot from the device ({width}x{height}, {len(data)} bytes): check `adb devices`")
     WORK.mkdir(parents=True, exist_ok=True)
     SCREEN_FILE.write_text(json.dumps({"width": width, "height": height}))
     return Image.frombuffer("RGBA", (width, height), data[header:], "raw", "RGBA", 0, 1).convert("RGB")
@@ -103,8 +120,8 @@ def resolve(token: str, points: dict) -> tuple[float, float]:
         return tuple(points[token])
     if "," not in token:
         sys.exit(f"unknown point: {token}")
-    x, y = token.split(",")
-    return float(x), float(y)
+    x, y = token.split(",", 1)
+    return to_float(x, f"x of {token}"), to_float(y, f"y of {token}")
 
 
 def pixel(view: Image.Image, x: float, y: float) -> tuple[int, int, int]:
@@ -122,30 +139,36 @@ def run(script: str) -> None:
 
     def flush() -> None:
         if pending:
-            adb("shell", "; ".join(pending))
+            waits = sum(float(cmd.split()[1]) for cmd in pending if cmd.startswith("sleep "))
+            gestures = sum(int(cmd.split()[-1]) / 1000 for cmd in pending if cmd.startswith("input swipe"))
+            adb("shell", "; ".join(pending), timeout=ADB_TIMEOUT_S + waits + gestures + BATCH_SECONDS_PER_ACTION * len(pending))
             pending.clear()
 
+    arity = {"tap": (1, 1), "drag": (2, 3), "hold": (1, 2), "wait": (1, 1), "shot": (0, 1)}
     for raw in script.split(";"):
         parts = raw.split()
         if not parts:
             continue
         op, args = parts[0], parts[1:]
+        if op not in arity:
+            sys.exit(f"unknown action: {op} (tap P | drag P P [MS] | hold P [MS] | wait SEC | shot [NAME])")
+        low, high = arity[op]
+        if not low <= len(args) <= high:
+            sys.exit(f"wrong arguments for {op}: {raw.strip()!r}")
         if op == "tap":
             pending.append(f"input tap {device(resolve(args[0], points))}")
         elif op == "drag":
-            ms = args[2] if len(args) > 2 else DEFAULT_DRAG_MS
+            ms = to_int(args[2], "drag MS", 1, 10_000) if len(args) > 2 else DEFAULT_DRAG_MS
             pending.append(f"input swipe {device(resolve(args[0], points))} {device(resolve(args[1], points))} {ms}")
         elif op == "hold":
-            ms = args[1] if len(args) > 1 else DEFAULT_HOLD_MS
+            ms = to_int(args[1], "hold MS", 1, 10_000) if len(args) > 1 else DEFAULT_HOLD_MS
             p = device(resolve(args[0], points))
             pending.append(f"input swipe {p} {p} {ms}")
         elif op == "wait":
-            pending.append(f"sleep {args[0]}")
+            pending.append(f"sleep {to_float(args[0], 'wait SEC', 0, 600):g}")
         elif op == "shot":
             flush()
             print(save_view(grab(), args[0] if args else "s"))
-        else:
-            sys.exit(f"unknown action: {op}")
     flush()
 
 

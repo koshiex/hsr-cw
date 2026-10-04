@@ -63,6 +63,11 @@ class BondRowsTest(unittest.TestCase):
         self.assertEqual([(b.name, b.thresholds) for b in bonds], [
             ("Навигатор", ""), ("Экипаж экспресса", "2/4/6"), ("Межзвёздные путешественники", "1/2/3/4/5/6/7")])
 
+    def test_threshold_line_without_name_is_kept(self):
+        rows = [row(97, 283, "Энергия"), row(95, 313, "3/5/7/10"), row(99, 463, "2/3")]
+        bonds = parse.bond_rows(rows)
+        self.assertEqual([(b.name, b.thresholds) for b in bonds], [("Энергия", "3/5/7/10"), ("?", "2/3")])
+
     def test_clean_thresholds_keeps_rising_lists(self):
         self.assertEqual(parse.clean_thresholds("2/4/6/9"), "2/4/6/9")
         self.assertEqual(parse.clean_thresholds("1/3"), "1/3")

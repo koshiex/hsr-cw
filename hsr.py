@@ -127,22 +127,26 @@ def cmd_shot(name: str = "s") -> None:
 
 
 def cmd_zoom(x: str, y: str, w: str, h: str, name: str = "z") -> None:
+    left, top, width, height = (d.to_float(v, label, 0, 2000) for v, label in ((x, "X"), (y, "Y"), (w, "W"), (h, "H")))
     img = d.grab()
     k = img.width / d.VIEW_W
-    box = tuple(round(float(v) * k) for v in (x, y, float(x) + float(w), float(y) + float(h)))
-    path = d.WORK / f"{name}.png"
+    box = tuple(round(v * k) for v in (left, top, left + width, top + height))
+    path = d.work_path(f"{name}.png")
     img.crop(box).save(path)
     print(path)
 
 
 def cmd_pix(*coords: str) -> None:
+    if not coords or len(coords) % 2:
+        sys.exit("usage: hsr pix X Y [X Y ...]")
+    points = [(d.to_float(x, "X", 0, 1399), d.to_float(y, "Y", 0, 933)) for x, y in zip(coords[::2], coords[1::2])]
     view = screen.grab_view()
-    for x, y in zip(coords[::2], coords[1::2]):
-        print(x, y, d.pixel(view, float(x), float(y)))
+    for x, y in points:
+        print(f"{x:g} {y:g}", d.pixel(view, x, y))
 
 
 def cmd_point(name: str, x: str, y: str) -> None:
-    d.save_point(name, float(x), float(y))
+    d.save_point(name, d.to_float(x, "X", 0, 1400), d.to_float(y, "Y", 0, 934))
 
 
 def cmd_points() -> None:
@@ -165,7 +169,7 @@ def cmd_text(*args: str) -> None:
     if rest:
         if len(rest) != 4:
             sys.exit("usage: hsr text [X Y W H] [--png FILE]")
-        x, y, w, h = (float(v) for v in rest)
+        x, y, w, h = (d.to_float(v, "region", 0, 2000) for v in rest)
         rows = [r for r in rows if parse.in_box(r, x, y, x + w, y + h)]
     for x, y, w, h, text in sorted(rows, key=lambda r: (r[1], r[0])):
         print(f"{x} {y} {w} {h}\t{text}")
