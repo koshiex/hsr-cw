@@ -43,6 +43,11 @@ Prepare a node: `hsr orbs` → `hsr chests` → `hsr shop` (gold and card names)
 `hsr sell`, `hsr xp`, `hsr place b5:o2 e1:f3` → `hsr items` → `hsr craft eA eB` → `hsr board` (units/level/gold) → `hsr fight`.
 `hsr info SLOT` prints a unit's name, bonds and position via OCR.
 
+Slots: `b1`-`b9` bench (bottom row, left to right), `f1`-`f4` «На поле», `o1`-`o6` «Вне поля» (`o7` with Peppy),
+`e1`-`e6` item column on the right and `e7`-`e9` the second column that appears on overflow. `SRC:DST` drags SRC onto DST.
+Units deployed = on-field + off-field, capped by level (`hsr board` prints `units 6/7`); on-field holds at most 4.
+A full bench (9) blocks buying: `hsr sell` spare copies first.
+
 After the run: `hsr finish`, then `hsr claim` (mission jade) and `hsr promo` (promotion rewards); `hsr missions` lists open missions.
 Current progress and the to-do list: `STATUS.md`.
 
@@ -67,7 +72,7 @@ matching any NAME (no copy cap), then rerolls; it stops early when the next rero
 - The craft ✓ follows the target item row; `craft` handles it, raw taps do not.
 - Off-field slots shift when a bond unit (Peppy) adds a 7th box; `oN` tokens adapt, raw coordinates do not.
 - `roll` names: use full names ("Химеко: Нова"); "Химеко" also buys the expert Himeko.
-- Free the bench before `roll`: with 9 units on the bench the shop dims and OCR reads no names.
+- Free the bench before `roll` with `hsr sell`: with 9 units on the bench the shop dims and OCR reads no names.
 - No strong carry 2★ by boss 1-9 means the boss 2-7 can be lost: level and spend earlier in that case.
 - Card-name OCR can reverse short words or mix Latin letters; `roll` matches fuzzily at 0.8. Check `bought:`.
 - `fight` exits after 40 s if the fight did not start: read `/tmp/claude-501/hsr/stuck.png`; usually an open panel or a new dialog. Handle it by the state table, then rerun `fight`.
