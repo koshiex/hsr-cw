@@ -1,0 +1,172 @@
+"""Device layer: adb screenshots, input batches, named points and screen templates."""
+import gzip
+import json
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+VIEW_W = 1400
+WORK = Path("/tmp/claude-501/hsr")
+SCREEN_FILE = WORK / "screen.json"
+PROFILES = Path(__file__).resolve().with_name("profiles")
+GAME_PACKAGE = "com.HoYoverse.hkrpgoversea"
+DEFAULT_DRAG_MS = 500
+DEFAULT_HOLD_MS = 800
+TEMPLATE_MAX_DIFF = 15.0
+
+
+def adb(*args: str) -> bytes:
+    result = subprocess.run(["adb", *args], capture_output=True)
+    if result.returncode != 0:
+        sys.exit(f"adb {' '.join(args)} failed: {result.stderr.decode().strip()}")
+    return result.stdout
+
+
+def grab() -> Image.Image:
+    """Full-resolution screenshot; screencap is gzipped on the device to halve USB transfer time."""
+    data = gzip.decompress(adb("exec-out", "screencap | gzip -1"))
+    width, height = struct.unpack("<II", data[:8])
+    header = len(data) - width * height * 4
+    WORK.mkdir(parents=True, exist_ok=True)
+    SCREEN_FILE.write_text(json.dumps({"width": width, "height": height}))
+    return Image.frombuffer("RGBA", (width, height), data[header:], "raw", "RGBA", 0, 1).convert("RGB")
+
+
+def to_view(img: Image.Image) -> Image.Image:
+    k = img.width / VIEW_W
+    return img.resize((VIEW_W, round(img.height / k)), Image.LANCZOS)
+
+
+def save_view(img: Image.Image, name: str = "s") -> Path:
+    path = WORK / f"{name}.png"
+    (img if img.width == VIEW_W else to_view(img)).save(path)
+    return path
+
+
+def screen_size() -> tuple[int, int]:
+    if not SCREEN_FILE.exists():
+        grab()
+    size = json.loads(SCREEN_FILE.read_text())
+    return size["width"], size["height"]
+
+
+def profile_dir() -> Path:
+    width, height = screen_size()
+    return PROFILES / f"{width}x{height}"
+
+
+def load_points() -> dict:
+    path = profile_dir() / "points.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def save_point(name: str, x: float, y: float) -> None:
+    path = profile_dir() / "points.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    points = {**load_points(), name: [x, y]}
+    path.write_text(json.dumps(points, indent=1, ensure_ascii=False) + "\n")
+
+
+def resolve(token: str, points: dict) -> tuple[float, float]:
+    if token in points:
+        return tuple(points[token])
+    if "," not in token:
+        sys.exit(f"unknown point: {token}")
+    x, y = token.split(",")
+    return float(x), float(y)
+
+
+def pixel(view: Image.Image, x: float, y: float) -> tuple[int, int, int]:
+    return view.getpixel((round(x), round(y)))
+
+
+def run(script: str) -> None:
+    """Run a batch: tap P | drag P P [MS] | hold P [MS] | wait SEC | shot [NAME]."""
+    points = load_points()
+    k = screen_size()[0] / VIEW_W
+    pending: list[str] = []
+
+    def device(p: tuple[float, float]) -> str:
+        return f"{round(p[0] * k)} {round(p[1] * k)}"
+
+    def flush() -> None:
+        if pending:
+            adb("shell", "; ".join(pending))
+            pending.clear()
+
+    for raw in script.split(";"):
+        parts = raw.split()
+        if not parts:
+            continue
+        op, args = parts[0], parts[1:]
+        if op == "tap":
+            pending.append(f"input tap {device(resolve(args[0], points))}")
+        elif op == "drag":
+            ms = args[2] if len(args) > 2 else DEFAULT_DRAG_MS
+            pending.append(f"input swipe {device(resolve(args[0], points))} {device(resolve(args[1], points))} {ms}")
+        elif op == "hold":
+            ms = args[1] if len(args) > 1 else DEFAULT_HOLD_MS
+            p = device(resolve(args[0], points))
+            pending.append(f"input swipe {p} {p} {ms}")
+        elif op == "wait":
+            pending.append(f"sleep {args[0]}")
+        elif op == "shot":
+            flush()
+            print(save_view(grab(), args[0] if args else "s"))
+        else:
+            sys.exit(f"unknown action: {op}")
+    flush()
+
+
+def tap(name: str, wait: float = 0.0) -> None:
+    run(f"tap {name}" + (f"; wait {wait}" if wait else ""))
+
+
+# Screen templates: a crop of a known screen, matched by mean absolute difference.
+
+def templates_dir() -> Path:
+    return profile_dir() / "templates"
+
+
+def save_template(name: str, view: Image.Image, box: tuple[int, int, int, int]) -> None:
+    folder = templates_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    x, y, w, h = box
+    view.crop((x, y, x + w, y + h)).save(folder / f"{name}.png")
+    index_path = folder / "index.json"
+    index = json.loads(index_path.read_text()) if index_path.exists() else {}
+    index[name] = [x, y, w, h]
+    index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n")
+
+
+def match_templates(view: Image.Image) -> list[tuple[float, str]]:
+    index_path = templates_dir() / "index.json"
+    if not index_path.exists():
+        return []
+    scores = []
+    for name, (x, y, w, h) in json.loads(index_path.read_text()).items():
+        ref = np.asarray(Image.open(templates_dir() / f"{name}.png").convert("RGB"), dtype=np.int16)
+        cur = np.asarray(view.crop((x, y, x + w, y + h)), dtype=np.int16)
+        scores.append((float(np.abs(ref - cur).mean()), name))
+    return sorted(scores)
+
+
+def best_template(view: Image.Image) -> str | None:
+    scores = match_templates(view)
+    return scores[0][1] if scores and scores[0][0] <= TEMPLATE_MAX_DIFF else None
+
+
+def wait_until(predicate, timeout: float, interval: float = 1.0) -> Image.Image | None:
+    """Poll screenshots until predicate(view) is true; return the matching view or None."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        view = to_view(grab())
+        if predicate(view):
+            return view
+        time.sleep(interval)
+    return None
