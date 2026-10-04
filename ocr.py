@@ -24,13 +24,26 @@ def white_text(crop: Image.Image) -> Image.Image:
     return Image.fromarray(np.where(ink, 0, 255).astype(np.uint8))
 
 
-def run_ocr(path: Path) -> list[tuple[int, str]]:
+def boxes(path: Path) -> list[tuple[int, int, int, int, str]]:
+    """All text boxes of an image: (x, y, w, h, text) in image pixels."""
     out = subprocess.run([str(OCR_BIN), str(path)], capture_output=True, text=True, check=True).stdout
-    rows = []
+    found = []
     for line in out.splitlines():
         box, _, text = line.partition("\t")
-        rows.append((int(box.split()[1]), text.strip()))
-    return rows
+        x, y, w, h = (int(v) for v in box.split())
+        found.append((x, y, w, h, text.strip()))
+    return found
+
+
+def run_ocr(path: Path) -> list[tuple[int, str]]:
+    return [(y, text) for _, y, _, _, text in boxes(path)]
+
+
+def view_text(view: Image.Image, name: str = "ocr_view") -> list[tuple[int, int, int, int, str]]:
+    """Text boxes of a view-size screenshot, in view coordinates."""
+    path = d.WORK / f"{name}.png"
+    view.save(path)
+    return boxes(path)
 
 
 def read_rows(img: Image.Image, boxes: list[tuple[float, float, float, float]], name: str) -> list[str]:

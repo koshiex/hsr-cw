@@ -127,6 +127,11 @@ def tap(name: str, wait: float = 0.0) -> None:
     run(f"tap {name}" + (f"; wait {wait}" if wait else ""))
 
 
+def back(wait: float = 1.0) -> None:
+    """Android BACK closes the top in-game layer (unit panel, tooltip). On a bare screen it opens a menu."""
+    adb("shell", f"input keyevent 4; sleep {wait}")
+
+
 # Screen templates: a crop of a known screen, matched by mean absolute difference.
 
 def templates_dir() -> Path:

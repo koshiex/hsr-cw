@@ -16,6 +16,7 @@ Currency Wars:
   hsr sell SLOT ...         sell units (b1-b9, f1-f4, o1-o6)
   hsr info SLOT             unit detail panel, full-resolution crop
   hsr orbs                  open all crystal ore orbs on the board
+  hsr read                  OCR the open choice / supply / encounter / chest cards, one line per card
   hsr pick N                choose card 1-3 on an investment screen and confirm
   hsr supply N              «Этап снабжения»: take package 1-4 and confirm
   hsr encounter N           «Узел встреч»: 1 easy branch, 2 hard branch
@@ -23,9 +24,13 @@ Currency Wars:
   hsr craft eA eB           drag item eA onto item eB (e1-e6, top to bottom) and confirm
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
   hsr chest N               in an open equipment chest dialog take item 1-4 (open it: hsr do "tap b9; wait 2")
+  hsr chests [ITEM ...]     open every bench chest, take the first ITEM found (default: knife, star, skates, ...)
   hsr cont                  continue past result, stage map, opponent preview or invasion banner
   hsr fight                 start the fight on auto, wait for the result, continue
   hsr finish                after the final boss: through rank-up and summary back to the menu
+  hsr missions              list «Ожидаемый доход» missions per tab ([+] ready, [ ] in progress)
+  hsr claim                 claim every finished mission (jade) and return to the menu
+  hsr promo                 claim reached «Уровень продвижения» rewards
 
 Device:
   hsr doctor                check adb, device, resolution and foreground app
