@@ -3,10 +3,12 @@
 
 Coordinates are in view space: the screenshot scaled to 1400 px wide.
 Slots: b1-b9 bench, f1-f4 «На поле», o1-o6 «Вне поля» (o7 with Peppy), e1-e9 items.
-Every command that changes the screen prints "<state> <screenshot path>".
+Game commands end with "<state> <screenshot path>"; fight, cont and start end with a full look.
+The «Вне поля» box count (6, or 7 with Peppy) is handled for o-slots automatically.
 
 Look and move on:
-  hsr look [--png FILE]     screen, its content (cards, board status, result, unit) and the next command
+  hsr look [--png FILE]     screen and its content: board readout (node, HP, gold, interest, streak, level,
+                            units, stars, wrong-row "!", bonds), shop cards, dialog cards, result; next command
   hsr state                 screen name and the three closest templates
   hsr start                 menu -> first decision of a Standard run, or resume a saved run
   hsr fight                 start (or attach to) the fight on auto, wait for the result, then look
@@ -18,23 +20,26 @@ Decisions:
   hsr pick N                investment environment or strategy card 1-3, confirm
   hsr supply N              «Этап снабжения»: package N of the 4 or 5 shown, confirm
   hsr encounter N           «Узел встреч»: 1 easy branch, 2 hard branch
-  hsr expert N              «Приглашение эксперта»: add expert card 1-5 to the shop
-  hsr select [N [M]]        bond dialog with «Выбрать» (companion, festivities): keep pick, or card N (of M)
+  hsr expert N              «Приглашение эксперта»: card 1-5 (an expert to the shop; card 5 may be «Лучше монеты»)
+  hsr select [N [M]]        bond dialog with «Выбрать» (companion, festivities): keep pick, or card N (of M);
+                            board commands decide it themselves (keep the pick, else card 1)
   hsr chest N               take item 1-4 in an open equipment chest
 
 Preparation:
-  hsr prep [MAX NAME ...]   orbs, chests, optional roll for NAMES, then units/level/gold
-  hsr board | shop          close / open the shop; board prints units/level/gold, shop prints gold and cards
-  hsr roll MAX NAME ...     buy cards matching NAMES, reroll up to MAX times; stops below HSR_FLOOR gold (50)
-  hsr buy N [N ...]         buy shop cards 1-5
+  hsr prep [MAX NAME ...]   orbs, chests, optional roll for NAMES, then the board readout
+  hsr board | shop          close / open the shop; board prints the board readout, shop gold and cards
+  hsr roll MAX NAME ...     buy every card matching NAMES (always), reroll up to MAX times while gold stays
+                            at HSR_FLOOR (50) or more; purchases are verified, stops on a full bench
+  hsr buy N [N ...]         buy shop cards 1-5 and verify the purchase
   hsr refresh [TIMES]       reroll the shop
-  hsr xp [TIMES]            buy XP;  hsr level N  buys XP up to level N (keeps HSR_FLOOR gold, default 0)
+  hsr xp [TIMES]            buy XP (4 gold each);  hsr level N  buys XP up to level N, keeping HSR_FLOOR (50)
   hsr place SRC:DST ...     drag units or items; an occupied target swaps, an item onto a unit equips
   hsr sell SLOT ...         sell units
   hsr info SLOT             one unit: name, cost, position, bonds, roles
   hsr units [b|f|o|all]     identify every occupied slot (about 2 s per unit)
   hsr orbs                  open crystal ore orbs on the board
-  hsr chests [ITEM ...]     open bench chests, take the first ITEM found (default: star, knife, skates, ...)
+  hsr chests [ITEM ...]     open bench chests, take the first ITEM (client names, e.g. "Перочинный нож");
+                            default HSR_ITEMS, else Счастливая звезда, Перочинный нож, Роликовые коньки, ...
   hsr items                 name every item slot via tooltip OCR (slots reorder after craft / unequip)
   hsr craft A B             merge item A onto item B; slots (e1-e9) or item names, confirm
   hsr equip ITEM SLOT       equip an item (slot or name) onto a unit
@@ -59,7 +64,8 @@ Screen and device:
   hsr point NAME X Y        save a named point;  hsr points  lists them
   hsr template NAME X Y W H [PNG]   save a screen template from a screenshot (default: live)
 
-Environment: HSR_FLOOR (gold floor for roll/level), HSR_FORCE=1 (fight with free slots),
+Environment: HSR_FLOOR (gold floor for rerolls and XP, default 50), HSR_FORCE=1 (fight with free slots),
+HSR_ITEMS (comma-separated chest item preferences), HSR_PICK=ask (place leaves bond dialogs open),
 HSR_PROFILE=WxH (offline, no device), HSR_WORK (screenshot folder, default /tmp/claude-501/hsr).
 """
 import inspect
@@ -145,8 +151,12 @@ def cmd_points() -> None:
 
 
 def cmd_template(name: str, x: str, y: str, w: str, h: str, png: str | None = None) -> None:
-    view = Image.open(png).convert("RGB") if png else screen.grab_view()
-    d.save_template(name, view, (int(x), int(y), int(w), int(h)))
+    """Save a template from a live screenshot or a PNG of any size (rescaled to view space)."""
+    _, view = screen.view_from(("--png", png) if png else ())
+    box = tuple(d.to_int(v, label, 0, 2000) for v, label in ((x, "X"), (y, "Y"), (w, "W"), (h, "H")))
+    if (d.templates_dir() / f"{name}.png").exists():
+        print(f"replacing template {name}")
+    d.save_template(name, view, box)
 
 
 def cmd_text(*args: str) -> None:
@@ -174,16 +184,19 @@ def cmd_find(*args: str) -> None:
 
 
 def cmd_tap_text(text: str, nth: str = "1") -> None:
+    index = d.to_int(nth, "N", 1, 50)
+    if not text.strip():
+        sys.exit("TEXT must not be empty")
     hits = parse.find(ocr.view_text(screen.grab_view(), "ocr_find"), text)
-    if len(hits) < int(nth):
-        sys.exit(f"found {len(hits)} boxes with {text!r}, wanted #{nth}")
-    cx, cy = parse.center(hits[int(nth) - 1])
+    if len(hits) < index:
+        sys.exit(f"found {len(hits)} boxes with {text!r}, wanted #{index}")
+    cx, cy = parse.center(hits[index - 1])
     d.run(f"tap {cx:.0f},{cy:.0f}; wait 1.5")
     flow.look()
 
 
 def cmd_back(times: str = "1") -> None:
-    for _ in range(int(times)):
+    for _ in range(d.to_int(times, "TIMES", 1, 5)):
         d.back()
     screen.report()
 
@@ -197,13 +210,15 @@ COMMANDS = {**flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COM
 
 
 def usage(name: str) -> str:
-    lines = [line.strip() for line in __doc__.splitlines() if line.strip().startswith(f"hsr {name}")]
+    pattern = re.compile(rf"\bhsr {re.escape(name)}(\s|$)")
+    lines = [line.strip() for line in __doc__.splitlines() if pattern.search(line)]
     return "usage: " + (lines[0] if lines else f"hsr {name}")
 
 
 def main(argv: list[str]) -> None:
     if len(argv) < 2 or argv[1] in ("-h", "--help", "help"):
-        sys.exit(__doc__)
+        print(__doc__)
+        return
     name, args = argv[1], argv[2:]
     if name not in COMMANDS:
         sys.exit(f"unknown command: {name}\n{__doc__}")

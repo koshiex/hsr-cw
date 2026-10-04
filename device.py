@@ -20,13 +20,27 @@ GAME_PACKAGE = "com.HoYoverse.hkrpgoversea"
 DEFAULT_DRAG_MS = 500
 DEFAULT_HOLD_MS = 800
 TEMPLATE_MAX_DIFF = 15.0
+ADB_TIMEOUT_S = 60  # longest batch: a fight start or a few dozen taps with waits
 
 
 def adb(*args: str) -> bytes:
-    result = subprocess.run(["adb", *args], capture_output=True)
+    """Run adb; a dropped Wi-Fi link hangs adb, so every call has a timeout."""
+    try:
+        result = subprocess.run(["adb", *args], capture_output=True, timeout=ADB_TIMEOUT_S)
+    except FileNotFoundError:
+        sys.exit("adb not found in PATH")
+    except subprocess.TimeoutExpired:
+        sys.exit(f"adb {' '.join(args)[:60]} timed out after {ADB_TIMEOUT_S} s: device disconnected? check `adb devices`")
     if result.returncode != 0:
-        sys.exit(f"adb {' '.join(args)} failed: {result.stderr.decode().strip()}")
+        sys.exit(f"adb {' '.join(args)[:60]} failed: {result.stderr.decode().strip()}")
     return result.stdout
+
+
+def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
+    """Command-line integer with a range check, so a typo exits with a message instead of a traceback."""
+    if not value.lstrip("-").isdigit() or not low <= int(value) <= high:
+        sys.exit(f"{name} must be an integer {low}-{high}, got {value!r}")
+    return int(value)
 
 
 def grab() -> Image.Image:

@@ -24,6 +24,10 @@ class CounterTest(unittest.TestCase):
     def test_garbage_is_none(self):
         self.assertIsNone(parse.parse_counter("abc"))
 
+    def test_counter_with_stray_text_around(self):
+        self.assertEqual(parse.parse_counter("8 6/7"), (6, 7))
+        self.assertEqual(parse.parse_counter("6/7 8"), (6, 7))
+
 
 class BoardStatusTest(unittest.TestCase):
     def test_full_status(self):
@@ -32,11 +36,37 @@ class BoardStatusTest(unittest.TestCase):
         self.assertEqual((status.placed, status.limit, status.level, status.xp, status.gold), (7, 7, 6, "4/36", 49))
 
     def test_missing_fields_print_question_marks(self):
-        self.assertEqual(str(parse.board_status([])), "units ?/? | level ? (xp ?) | gold ?")
+        self.assertEqual(str(parse.board_status([])),
+                         "node ? | HP ? | gold ? (+? interest) | level ? (xp ?) | units ?/? | enemy difficulty ?")
 
     def test_level_and_xp_in_one_row(self):
         status = parse.board_status([row(52, 760, "Ур.7 0/48")])
         self.assertEqual((status.level, status.xp), (7, "0/48"))
+
+    def test_level_never_reads_the_xp_numerator(self):
+        status = parse.board_status([row(52, 760, "Ур. 2/36")])  # the big level digit was lost
+        self.assertEqual((status.level, status.xp), (None, "2/36"))
+
+    def test_top_bar(self):
+        rows = [row(350, 52, "2-5"), row(758, 73, "Встреча", 52, 16), row(1001, 50, "100"), row(106, 59, "30 +"),
+                row(1290, 732, "G 4", 34)]
+        status = parse.board_status(rows)
+        self.assertEqual((status.node, status.node_type, status.hp, status.difficulty, status.interest),
+                         ("2-5", "Встреча", 100, 30, 4))
+
+
+class BondRowsTest(unittest.TestCase):
+    def test_unique_bond_then_bond_with_stray_digit(self):
+        rows = [row(97, 131, "Навигатор"), row(86, 202, "/Экипаж экспресса", 184), row(97, 236, "12/4/6"),
+                row(95, 349, "Межзвёздные"), row(99, 370, "путешественники"), row(99, 388, "1/2/3/4/5/6/7")]
+        bonds = parse.bond_rows(rows)
+        self.assertEqual([(b.name, b.thresholds) for b in bonds], [
+            ("Навигатор", ""), ("Экипаж экспресса", "2/4/6"), ("Межзвёздные путешественники", "1/2/3/4/5/6/7")])
+
+    def test_clean_thresholds_keeps_rising_lists(self):
+        self.assertEqual(parse.clean_thresholds("2/4/6/9"), "2/4/6/9")
+        self.assertEqual(parse.clean_thresholds("1/3"), "1/3")
+        self.assertEqual(parse.clean_thresholds("12/4/6"), "2/4/6")
 
 
 class DialogCardsTest(unittest.TestCase):
@@ -59,6 +89,20 @@ class DialogCardsTest(unittest.TestCase):
     def test_supply_defaults_to_four(self):
         self.assertEqual(len(parse.supply_centers([])), 4)
 
+    def test_supply_counts_cards_when_an_item_name_is_missing(self):
+        names = [row(x, 475, "name") for x in (60, 330, 600, 870, 1140)]
+        items = [row(x, 577, "item") for x in (110, 380, 650, 920)]
+        self.assertEqual(len(parse.supply_centers(names + items)), 5)
+
+    def test_supply_picked(self):
+        self.assertFalse(parse.supply_picked([row(1129, 788, "Выбрано 0/1")]))
+        self.assertTrue(parse.supply_picked([row(1129, 788, "Выбрано 1/1")]))
+
+    def test_select_cards_mark_the_pick(self):
+        rows = [row(594, 152, "Выбрано"), row(579, 325, "* Очки навыков", 170), row(821, 330, "Энергия", 90),
+                row(606, 404, "а Подробнее", 124), row(823, 403, "Q Подробнее", 124)]
+        self.assertEqual(parse.select_cards(rows), [["Очки навыков", "[picked]"], ["Энергия"]])
+
 
 class ChestAndItemsTest(unittest.TestCase):
     def test_two_line_chest_name_is_joined(self):
@@ -74,10 +118,14 @@ class ChestAndItemsTest(unittest.TestCase):
 
 
 class ScreensTest(unittest.TestCase):
-    def test_result_summary(self):
+    def test_result_summary_of_a_win(self):
         rows = [row(500, 200, "Испытание завершено 2-7"), row(600, 260, "×10"), row(100, 400, "НР команды 78"),
                 row(1200, 40, "60")]
-        self.assertEqual(parse.result_summary(rows), "node 2-7 streak x10 HP 78 gold 60")
+        self.assertEqual(parse.result_summary(rows), "WON node 2-7 streak x10 HP 78 gold 60")
+
+    def test_result_summary_of_a_loss(self):
+        rows = [row(500, 200, "Испытание окончено 2-7"), row(600, 260, "×0")]
+        self.assertTrue(parse.result_summary(rows).startswith("LOST node 2-7 streak x0"))
 
     def test_mission_rows_pair_text_with_status(self):
         rows = [row(451, 135, "Одержите победу с командой"), row(451, 161, "ценностью в 100 золотых монет"),

@@ -18,6 +18,10 @@ SETTLED_STATES = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, *BANNER_STATES,
 
 SELECT_CENTER_X, SELECT_STEP_X, SELECT_CARD_Y = 778, 217, 230
 PANEL_CLOSE_TRIES = 3
+GUARD_PREFIX = "guard_"
+SHOP_BUTTON_GUARD = "guard_shopbtn"
+UNKNOWN_SETTLE_S = 5  # animations and toggles pass through "unknown"; wait before treating it as a layer
+BANNER_TEXT_MAX = 400
 PAUSE_BOX = (1330, 34, 1366, 54)  # in-battle pause icon: two white bars with a dark gap
 PAUSE_WHITE = 200
 PAUSE_BAR_MAX_W = 5
@@ -67,12 +71,23 @@ def is_auto_on(view: Image.Image) -> bool:
 
 
 def state(view: Image.Image) -> str:
-    """Dialogs are drawn over the board, so a matching dialog template wins over board/shop."""
+    """Dialogs are drawn over the board, so a matching dialog template wins over board/shop.
+
+    The «Вне поля» label that identifies the board stays visible under panels and dialogs, so "board"
+    also needs the «Магазин» button (guard template): an unrecognised overlay is "unknown", not "board",
+    and nothing taps the shop point while «Продать» sits there.
+    """
     if is_battle(view):
         return "battle"
-    matches = [name.split("@")[0] for score, name in d.match_templates(view) if score <= d.TEMPLATE_MAX_DIFF]
+    scores = d.match_templates(view)
+    guards = {name: score for score, name in scores if name.startswith(GUARD_PREFIX)}
+    matches = [name.split("@")[0] for score, name in scores
+               if score <= d.TEMPLATE_MAX_DIFF and not name.startswith(GUARD_PREFIX)]
     dialogs = [name for name in matches if name not in BOARD_STATES]
-    return (dialogs or matches or ["unknown"])[0]
+    current = (dialogs or matches or ["unknown"])[0]
+    if current == "board" and guards.get(SHOP_BUTTON_GUARD, 0) > d.TEMPLATE_MAX_DIFF:
+        return "unknown"
+    return current
 
 
 def report(view: Image.Image | None = None, name: str = "s") -> str:
@@ -99,24 +114,46 @@ def resolve_select_dialog(current: str) -> None:
     d.run(f"tap {x:.0f},{SELECT_CARD_Y}; wait 0.8; tap {current}_pick; wait 1.5")
 
 
+def wait_known(timeout: float = UNKNOWN_SETTLE_S) -> str:
+    """Poll while the screen reads "unknown" (animation, toggle, cutscene) and return the first known state."""
+    view = d.wait_until(lambda v: state(v) != "unknown", timeout, interval=0.5)
+    return state(view) if view else "unknown"
+
+
 def close_layers() -> str:
     """Clear whatever sits on top of the board and return the screen underneath.
 
-    Banners are tapped through, bond dialogs keep their pick, panels and tooltips close with BACK.
+    Banners are tapped through (their text is printed), bond dialogs keep their pick, the «not full»
+    warning is cancelled, panels close with BACK. A screen that stays "unknown" after a short wait is
+    treated as a tooltip and gets one BACK; a battle is never touched.
     Taps are unsafe for panels: with a panel open, b8 lands on «Подробнее» and b9 on «Продать».
     """
     current = state(grab_view())
+    backs = 0
     for _ in range(PANEL_CLOSE_TRIES):
+        if current == "unknown":
+            current = wait_known()
         if current in BANNER_STATES:
+            print_banner(current)
             d.tap(CONTINUE_ACTIONS[current], 2)  # the invasion banner can drop in after the board appears
         elif current in SELECT_DIALOGS:
             resolve_select_dialog(current)
-        elif current in ("unitpanel", "unknown"):
+        elif current == "notfull":
+            d.tap("notfull_cancel", 1.5)
+        elif current == "unitpanel" or (current == "unknown" and backs == 0):
             d.back()
+            backs += 1
         else:
             break
         current = state(grab_view())
     return current
+
+
+def print_banner(current: str) -> None:
+    """Stage map, opponent preview and invasion banners carry opponents and affixes: print before tapping."""
+    rows = ocr.view_text(grab_view(), "ocr_banner")
+    text = " ".join(r[4] for r in sorted(rows, key=lambda r: (r[1], r[0])) if len(r[4]) > 2)
+    print(f"{current}: {text[:BANNER_TEXT_MAX]}")
 
 
 def ensure_shop(is_open: bool) -> None:
@@ -131,13 +168,17 @@ def ensure_shop(is_open: bool) -> None:
 
 
 def skip_banners() -> str:
-    """Tap through stage map, opponent preview and invasion banners: they never need a decision."""
+    """Tap through stage map, opponent preview and invasion banners, printing each one first.
+
+    No restart command exists yet, so the printed affixes are information for the next decisions.
+    """
     current = "unknown"
     for _ in range(len(BANNER_STATES) + 1):
         view = d.wait_until(lambda v: state(v) in SETTLED_STATES, 20)
         current = state(view) if view else "unknown"
         if current not in BANNER_STATES:
             return current
+        print_banner(current)
         d.tap(CONTINUE_ACTIONS[current], 2)
     return current
 

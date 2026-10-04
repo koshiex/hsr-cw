@@ -68,7 +68,10 @@ def cmd_supply(card: str) -> None:
     view = require("supply")
     centers = parse.supply_centers(ocr.view_text(view))
     x = centers[card_index(card, len(centers))]
-    d.run(f"tap {x:.0f},{SUPPLY_CARD_Y}; wait 0.6; tap supply_confirm; wait 2")
+    d.run(f"tap {x:.0f},{SUPPLY_CARD_Y}; wait 0.8")
+    if not parse.supply_picked(ocr.view_text(grab_view(), "ocr_supply")):
+        sys.exit(f"package {card} was not selected («Выбрано 1/1» missing): nothing confirmed, hsr look")
+    d.run("tap supply_confirm; wait 2")
     settle_after()
 
 
@@ -90,7 +93,7 @@ def cmd_select(card: str | None = None, total: str | None = None) -> None:
     if current not in SELECT_DIALOGS:
         sys.exit(f"no selection dialog open: {current}")
     if card:
-        count = int(total) if total else max(1, len(parse.find(ocr.view_text(view), "Подробнее")))
+        count = d.to_int(total, "M", 1, 6) if total else max(1, len(parse.select_cards(ocr.view_text(view))))
         x = SELECT_CENTER_X + (card_index(card, count) + 1 - (count + 1) / 2) * SELECT_STEP_X
         d.run(f"tap {x:.0f},{SELECT_CARD_Y}; wait 0.8")
     d.run(f"tap {current}_pick; wait 1.5")

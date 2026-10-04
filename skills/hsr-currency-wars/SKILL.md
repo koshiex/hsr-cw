@@ -7,22 +7,23 @@ description: Use when asked to play, continue or automate Honkai: Star Rail «В
 
 ## Overview
 
-You decide; the `hsr` CLI acts. `hsr look` tells what is on screen (cards, board status, result, unit)
-and the next command; `fight` and `cont` end with the same output, so a turn is usually one command.
-Fights are HSR auto-battle: never script combat.
+You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next command; `fight`, `cont` and
+`start` end with the same output, so a turn is usually one command. Fights are HSR auto-battle: never script combat.
 
 - CLI: `~/git/hsr-cw/hsr` (no args = full help, wrong args = that command's usage).
 - Code: `device.py` adb/points/templates, `screen.py` screen detection and recovery, `parse.py` pure OCR parsers,
-  `board.py` preparation, `dialogs.py` decisions, `flow.py` look/fight/start/finish, `rewards.py`, `ocr.swift` Vision OCR.
-- Rules: `references/rules.md`. Strategy and meta: `references/meta.md` (read before the first decision).
+  `board.py` preparation and board readout, `dialogs.py` decisions, `flow.py` look/fight/start/finish, `rewards.py`.
+- Rules: `references/rules.md` (section 0 = facts checked in the client). Strategy: `references/meta.md`.
 - Progress, past runs and the to-do list: `STATUS.md`. Read it first, update it at the end.
+- Use the client's Russian names everywhere (`roll`, `craft`, `chests` match OCR text): «Искорка» and «Искра»,
+  «Химеко: Нова» and «Химеко» are different cards.
 
 ## Setup
 
-1. Run every `hsr`/`adb` command with the sandbox disabled (Bash tool `dangerouslyDisableSandbox: true`): adb needs localhost:5037 (`could not install *smartsocket* listener: Operation not permitted`).
+1. Run every `hsr`/`adb` command with the sandbox disabled (Bash tool `dangerouslyDisableSandbox: true`): adb needs localhost:5037, and Vision OCR cannot load its model inside the sandbox (`ocr failed`).
 2. Wi-Fi: `hsr wifi IP:PORT CODE` with the pairing address and code from «Отладка по Wi-Fi → Сопряжение с помощью кода». The code changes every time; Mac and device must share a subnet; VPN can hijack the route.
 3. `hsr doctor`: device, resolution profile, game in foreground, OCR helper. If `./ocr` is missing: `swiftc -O ocr.swift -o ocr`.
-4. Ask the user to enable Do Not Disturb: banners cover the top bar and break templates.
+4. Ask the user to enable Do Not Disturb: banners cover the top bar and make every screen `unknown`.
 5. The user may take the device away mid-run: stop at once; the game keeps the run for `hsr start`.
 
 ## Loop
@@ -31,47 +32,56 @@ Fights are HSR auto-battle: never script combat.
 
 | state | command |
 |---|---|
-| `menu`, `mode`, `difficulty`, `resume` | `hsr start` (also resumes a saved run) |
+| `menu`, `mode`, `difficulty`, `resume` | `hsr start` (also resumes; prints opponent previews it passes) |
 | `choice`, `supply`, `encounter`, `expert`, `chest` | read the cards printed by `look`, then `hsr pick` / `supply` / `encounter 1\|2` / `expert` / `chest N` |
-| `companion`, `festivities` | `hsr select` keeps the pick, `hsr select N` picks card N (board commands close it by themselves) |
+| `companion`, `festivities` | `look` shows each card and `[picked]`; `hsr select` keeps it, `hsr select N` picks card N |
 | `board`, `shop` | prepare (below), then `hsr fight` |
-| `notfull` | deploy more units, or `HSR_FORCE=1 hsr fight` |
-| `result`, `stagemap`, `preview`, `invasion` | `hsr cont` |
+| `notfull` | deploy more units (board commands cancel the warning), or `HSR_FORCE=1 hsr fight` |
+| `result`, `stagemap`, `preview`, `invasion` | `hsr cont` (banners are printed before they are passed) |
 | `final`, rank screens | `hsr finish`, then `hsr claim` (mission jade) and `hsr promo` |
 | `battle` | `hsr fight` attaches and waits |
 | `unitpanel` | `hsr back` |
 | `unknown` | read the screenshot, `hsr text` / `hsr find TEXT`, `hsr tap-text TEXT`; add a template |
 
-Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, then `units 6/7 | level 7 | gold 47`) →
-`hsr sell` spares → `hsr place b5:o2` → `hsr items` → `hsr craft "Перочинный нож" "Счастливая звезда"` →
-`hsr equip "Огненная буря" f1` → `hsr level N` if a slot or bond threshold is needed → `hsr fight`.
-`hsr units` names every unit (about 2 s each); `hsr info SLOT` names one.
+Board readout (`look`, `board`, `prep`), three lines from one screenshot:
+```
+node 2-5 Встреча | HP 100 | gold 47 (+4 interest) | level 7 (xp 0/48) | units 6/7 | enemy difficulty 30 | streak 8
+field f1:1★ f2:1★! f3:2★ f4:1★ | off o1:2★ o2:2★ | bench b1:1★ b2:1★ b8:1★ b9:1★ (4/9)
+bonds: Навигатор; Пробитие 2/4/6/9 (on 2); Экипаж экспресса 2/4/6 (on 2); Сяньчжоу 1/3 (off); ...
+```
+`!` = unit in the wrong row (red position icon, empowerment lost: move it). `(off)` bonds show count/next threshold.
+Names are not in the readout: `hsr units` (about 2 s per unit) or `hsr info SLOT`.
+
+Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, readout) → `hsr sell` spares → `hsr place b5:o2` →
+`hsr craft "Перочинный нож" "Счастливая звезда"` → `hsr equip "Огненная буря" f1` → `hsr level N` → `hsr fight`.
 
 Slots: `b1`-`b9` bench, `f1`-`f4` «На поле», `o1`-`o6` «Вне поля» (`o7` with Peppy), `e1`-`e6` item column and
-`e7`-`e9` its overflow column. `SRC:DST` drags SRC onto DST. Units deployed (on-field + off-field) are capped by level;
-on-field holds at most 4; the same character cannot be deployed twice.
+`e7`-`e9` its overflow column. Deployed units (field + off-field) are capped by level; the field holds at most 4;
+the same character cannot be deployed twice (the drag silently does nothing: check `units` in the readout).
 
-`hsr roll MAX NAME...`: MAX is the number of rerolls (2 gold each), not gold. Each pass buys every card matching any
-NAME, then rerolls; it stops before gold drops below `HSR_FLOOR` (default 50 = max interest) or after two unreadable
-shops. Quote names with spaces or colons: `hsr roll 6 "Керидра"`, `HSR_FLOOR=0 hsr roll 15 "Химеко: Нова"`.
+Gold: `roll MAX NAME...` always buys matching cards and verifies each purchase; it rerolls (2 gold) only while gold
+stays at `HSR_FLOOR` (default 50 = max interest). `level N` and `xp` also keep `HSR_FLOOR`. Spend down with
+`HSR_FLOOR=0` (plane 3, or when the carry is missing). Quote names with spaces or colons.
 
 Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text --png FILE` work on saved screenshots.
 
 ## Decisions that worked (A2-A3, Zero-Sum Game, 4.6)
 
-- Carry: Himeko: Nova 3★ with Firestorm Surge + 2 High-frequency Chainsaw; Express Cohort 4 + Skill Points 4;
-  Dan Heng: Imbibitor Lunae on field, Sparkle and Cerydra off-field. Two SSS runs at 100 HP.
-- Planes 1-2: hold 50 gold for max interest. Plane 3: spend down (`HSR_FLOOR=0`).
-- No 2★ carry by boss 1-9 means boss 2-7 can be lost: level and roll earlier then.
-- Easy encounters keep the streak; a hard one is fine only with a strong board.
-- Supply: a carry copy, or the knife/star/skates that completes the carry's items.
+- Carry: «Химеко: Нова» 3★ with «Огненная буря» + 2 «Высокочастотная бензопила»; «Экипаж экспресса» 4 + «Очки навыков» 4;
+  «Дань Хэн: Пожиратель Луны» on the field, «Искорка» and «Керидра» off-field. Two SSS runs at 100 HP.
+- At A2-A3 the strongest board and the streak mattered more than interest; hold 50 gold only once the carry is 2★.
+- No 2★ carry by boss 1-9 means boss 2-7 can be lost (run 3): level and roll earlier then.
+- Easy encounters keep the streak. From A4 encounters have a minimum progress (miss = no reward, bigger HP loss):
+  take the hard branch only with a strong board.
+- From A4 there are two affixes, from A6 three: read the printed preview/invasion text; meta.md §6 lists affixes that
+  justify a restart (no restart command yet).
 
 ## Pitfalls
 
 - Close panels with BACK (`hsr back`), never with taps: with a panel open, b8/b9 land on «Подробнее»/«Продать».
 - Orbs ignore instant `input tap`; `orbs` uses 120 ms presses. Some grey orbs never open.
 - Item slots reorder after every craft or unequip; `craft`/`equip` by item name re-read the column first.
-- `roll` names: full names ("Химеко: Нова"); "Химеко" also buys the expert Himeko. Check `bought:`.
-- A full bench (9) dims the shop and blocks buying: `hsr sell` spare copies before `roll`.
+- A full bench (9) blocks buying; `roll` stops when a purchase does not go through: `hsr sell` spares, then roll.
 - `fight` exits after 40 s if the fight did not start: read `stuck.png` in the work folder, fix by the table, rerun.
-- Telegram banners or other overlays make every screen `unknown`: dismiss them, then `hsr look`.
+- Bond dialogs that pop up during `place` are decided automatically (keep the pick, else card 1). When the pick
+  matters: `HSR_PICK=ask hsr place b3:f2` leaves the dialog open, then `hsr look` and `hsr select N`.

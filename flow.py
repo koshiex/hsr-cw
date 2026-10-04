@@ -5,48 +5,60 @@ import time
 
 from PIL import Image
 
+import board
 import device as d
 import ocr
 import parse
 from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES, ensure_shop,
-                    grab_view, is_auto_on, report, skip_banners, state, view_from)
+                    grab_view, is_auto_on, print_banner, report, skip_banners, state, view_from, wait_known)
 
 FIGHT_TIMEOUT_S = 400
 FIGHT_START_RETRIES = 3
 FIGHT_START_TIMEOUT_S = 40
+FIGHT_ATTACH_WAIT_S = 10
 AUTO_MAX_TAPS = 4
 UNKNOWN_TEXT_LINES = 12
 NEXT_STEP = {
     "menu": "hsr start", "mode": "hsr start", "difficulty": "hsr start", "resume": "hsr start",
     "choice": "hsr pick N", "supply": "hsr supply N", "encounter": "hsr encounter 1|2", "expert": "hsr expert N",
-    "chest": "hsr chest N", "companion": "hsr select [N [M]]", "festivities": "hsr select [N [M]]",
-    "board": "hsr prep [MAX NAME...] / place / fight", "shop": "hsr roll / buy, then hsr fight",
-    "notfull": "deploy more units, or HSR_FORCE=1 hsr fight",
+    "chest": "hsr chest N", "companion": "hsr select [N]", "festivities": "hsr select [N]",
+    "board": "hsr prep [MAX NAME...] / sell / place / craft / fight", "shop": "hsr roll / buy, then hsr fight",
+    "notfull": "deploy more units (any board command cancels the warning), or HSR_FORCE=1 hsr fight",
     "result": "hsr cont", "stagemap": "hsr cont", "preview": "hsr cont", "invasion": "hsr cont",
     "final": "hsr finish", "rankprogress": "hsr finish", "rankup": "hsr finish", "summary": "hsr finish",
     "stats": "hsr finish", "unitpanel": "hsr back (or any board command)", "battle": "hsr fight (attaches)",
     "missions": "hsr claim / hsr back", "loot": "hsr back", "unknown": "read the screenshot, hsr text, add a template",
 }
+RUN_DECISIONS = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, "notfull", "result", "battle", "invasion")
+
+
+def force_fight() -> bool:
+    return os.environ.get("HSR_FORCE", "").lower() in ("1", "true", "yes")
 
 
 def describe(current: str, view: Image.Image) -> list[str]:
     """Human-readable lines for the current screen; uses OCR only where it adds information."""
     if current == "battle":
         return [f"auto-battle {'on' if is_auto_on(view) else 'off'}"]
+    if current == "board":
+        return board.board_report(view)
+    if current == "shop":
+        cards = ocr.shop_cards(view)
+        return [f"gold {ocr.gold(view)} | " + " | ".join(f"{i}:{n or '-'}({c or '?'})" for i, (n, c) in enumerate(cards, 1))]
     rows = ocr.view_text(view, "ocr_look")
-    if current in BOARD_STATES:
-        return [str(parse.board_status(rows))]
     if current in CARD_DIALOGS:
         return [f"  {i}: {' | '.join(texts)}" for i, texts in enumerate(parse.dialog_cards(current, rows), 1)]
     if current in SELECT_DIALOGS:
-        return [f"{len(parse.find(rows, 'Подробнее'))} cards"]
+        return [f"  {i}: {' | '.join(texts)}" for i, texts in enumerate(parse.select_cards(rows), 1)]
     if current == "result":
         return [parse.result_summary(rows)]
     if current == "rankprogress":
         return [parse.rank_line(rows)]
     if current == "unitpanel":
         return [str(parse.unit_panel(rows))]
-    if current == "unknown":
+    if current == "loot":
+        return [parse.loot_text(rows)]
+    if current in ("unknown", "preview", "invasion", "stagemap"):
         return [r[4] for r in sorted(rows, key=lambda r: (r[1], r[0]))[:UNKNOWN_TEXT_LINES]]
     return []
 
@@ -66,7 +78,7 @@ def cmd_state() -> None:
 
 
 def cmd_look(*args: str) -> None:
-    """Screen name, its content (cards, board status, result, unit) and the suggested next command."""
+    """Screen name, its content (cards, board readout, result, unit) and the suggested next command."""
     rest, view = view_from(args)
     if rest:
         sys.exit("usage: hsr look [--png FILE]")
@@ -77,16 +89,32 @@ def cmd_cont() -> None:
     current = state(grab_view())
     if current not in CONTINUE_ACTIONS:
         sys.exit(f"nothing to continue on screen: {current}")
+    if current in ("stagemap", "preview", "invasion"):
+        print_banner(current)
     d.tap(CONTINUE_ACTIONS[current], 2)
     skip_banners()
     look()
 
 
+def begin_fight() -> None:
+    """Attach to a running battle, or clear the board and press «К сражению». Never presses BACK mid-battle."""
+    current = state(grab_view())
+    if current == "unknown":
+        current = wait_known(FIGHT_ATTACH_WAIT_S)  # cutscenes and loading read as unknown
+    if current in ("battle", "unknown", "result", "final"):
+        return
+    if current == "notfull":
+        d.tap("notfull_confirm" if force_fight() else "notfull_cancel", 2)
+        if not force_fight():
+            sys.exit("board is not full: deploy more units, or rerun with HSR_FORCE=1")
+        return
+    ensure_shop(False)  # clears layers; the open shop hides «К сражению»
+    d.tap("to_battle", 4)
+
+
 def cmd_fight() -> None:
     """Start the fight (or attach to a running one), keep auto-battle on, wait for the result, then look."""
-    if state(grab_view()) != "battle":
-        ensure_shop(False)
-        d.tap("to_battle", 4)
+    begin_fight()
     auto_taps, auto_off_seen = 0, 0
     start_retries = FIGHT_START_RETRIES
     started = False
@@ -100,7 +128,7 @@ def cmd_fight() -> None:
         if not started and time.monotonic() > start_deadline:
             sys.exit(f"fight did not start, screen: {current} {d.save_view(view, 'stuck')}")
         if current == "notfull":
-            if os.environ.get("HSR_FORCE"):
+            if force_fight():
                 d.tap("notfull_confirm", 3)
                 continue
             d.tap("notfull_cancel", 1.5)
@@ -154,16 +182,21 @@ def cmd_finish() -> None:
 
 
 def cmd_start() -> None:
-    """From the Currency Wars menu to the first decision of a Standard run, or resume a saved run."""
+    """From the Currency Wars menu to the first decision of a Standard run, or resume a saved run.
+
+    Opponent previews and banners are printed before they are passed: they carry the run's affixes.
+    """
     actions = {"menu": "menu_launch", "mode": "mode_standard_go", "difficulty": "difficulty_start",
                "resume": "resume_continue", "preview": "preview_next", "stagemap": "tap_continue"}
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         view = grab_view()
         current = state(view)
-        if current in ("choice", *BOARD_STATES, "battle"):
+        if current in RUN_DECISIONS:
             look(view)
             return
+        if current in ("preview", "stagemap"):
+            print_banner(current)
         if current in actions:
             d.tap(actions[current], 2.5)
         else:

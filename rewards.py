@@ -5,23 +5,35 @@ import time
 import device as d
 import ocr
 import parse
-from screen import grab_view, state
+from screen import grab_view, state, wait_known
 
 MISSION_TABS = 7
 MISSION_TAB_X, MISSION_TAB_Y0, MISSION_TAB_STEP = 200, 150, 98
 MISSION_PAGES = 2
 MISSION_SCROLL_FROM, MISSION_SCROLL_TO = "880,780", "880,200"
 CLAIM_MAX_TAPS = 10
+MENU_SCREENS = ("missions", "promo", "databank")
 
 
 def to_menu(timeout: float = 30) -> None:
-    """Back out of mission and collection screens to the Currency Wars menu."""
+    """Back out of mission and collection screens to the Currency Wars menu; refuse anywhere else.
+
+    The back point (1347,55) is the stats icon on the board and sits in the battle's pause box,
+    so it is only tapped on screens known to have the back arrow there.
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         current = state(grab_view())
+        if current == "unknown":
+            current = wait_known()
         if current == "menu":
             return
-        d.tap("loot_close" if current == "loot" else "menu_back", 2)
+        if current == "loot":
+            d.tap("loot_close", 2)
+        elif current in MENU_SCREENS:
+            d.tap("menu_back", 2)
+        else:
+            sys.exit(f"not on a Currency Wars menu screen ({current}): finish or leave the run first")
     sys.exit(f"could not return to the menu: {d.save_view(grab_view(), 'stuck')}")
 
 
@@ -38,8 +50,10 @@ def claim_visible() -> int:
         if not buttons:
             break
         d.run(f"tap {buttons[0][0]:.0f},{buttons[0][1]:.0f}; wait 2")
-        if state(grab_view()) == "loot":
-            d.save_view(grab_view(), f"loot{claimed}")
+        view = grab_view()
+        if state(view) == "loot":
+            print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
+            d.save_view(view, f"loot{claimed}")
             d.tap("loot_close", 1.5)
         claimed += 1
     return claimed
@@ -62,8 +76,10 @@ def cmd_promo() -> None:
     to_menu()
     d.tap("menu_promo", 2.5)
     d.tap("promo_first", 2)
-    if state(grab_view()) == "loot":
-        print(f"promotion rewards claimed: {d.save_view(grab_view(), 'loot_promo')}")
+    view = grab_view()
+    if state(view) == "loot":
+        print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
+        print(f"promotion rewards claimed: {d.save_view(view, 'loot_promo')}")
         d.tap("loot_close", 1.5)
     else:
         print("no promotion rewards to claim")

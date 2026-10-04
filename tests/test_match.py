@@ -5,6 +5,10 @@ import ocr
 
 
 class MatchesTest(unittest.TestCase):
+    def test_names_without_letters_match_nothing(self):
+        for wanted in (":", " ", "★", "-"):
+            self.assertIsNone(ocr.matches("Фуга", [wanted]), wanted)
+
     def test_exact_name_matches(self):
         self.assertEqual(ocr.matches("Керидра", ["Керидра"]), "Керидра")
 

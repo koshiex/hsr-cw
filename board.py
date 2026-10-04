@@ -1,5 +1,6 @@
-"""Preparation-phase commands: shop, units, items, orbs and chests on the board."""
+"""Preparation-phase commands: board readout, shop, units, items, orbs and chests."""
 import os
+import re
 import sys
 import time
 from collections import deque
@@ -10,11 +11,13 @@ from PIL import Image
 import device as d
 import ocr
 import parse
-from screen import (SELECT_DIALOGS, ensure_shop, close_layers, grab_view, offfield_slots, report,
+from screen import (SELECT_DIALOGS, close_layers, ensure_shop, grab_view, offfield_slots, report,
                     resolve_select_dialog, slot, slot_xy, state)
 
 REFRESH_COST = 2
-ROLL_GOLD_FLOOR = 50
+XP_COST = 4
+GOLD_FLOOR = 50  # 50 gold = maximum interest; HSR_FLOOR overrides it for rerolls and XP (purchases ignore it)
+MAX_LEVEL = 10
 ROLL_BLIND_SLOTS = 3
 ROLL_BLIND_LIMIT = 2
 GOLD_READ_RETRIES = 3
@@ -27,7 +30,13 @@ ORB_GAP_S = 1.2
 ORB_PASSES = 3
 SLOT_HALF = 28
 SLOT_OCCUPIED_STD = 45  # empty bench ~6, empty field/off-field box ~33, any portrait > 50
-ITEM_SLOT_MIN_STD = 28
+STAR_BAND = (-34, 25, 34, 41)  # star glyphs under the portrait, relative to the slot centre
+POSITION_ICON = (24, -46, 44, -20)  # top-right position icon; red fill = wrong row, empowerment lost
+RED_ICON_MIN_PX = 15
+ITEM_RING_HALVES = range(28, 36)
+ITEM_RING_MIN = 0.25  # share of light-grey pixels on the item tile frame; empty slots score 0
+BOND_LIT = 200
+STREAK_BOX = (1194, 744, 1232, 784)
 CHEST_MAX = 8
 CHEST_LABEL_MIN_Y = 780
 CHEST_LABEL_TO_CARD_DY = 40
@@ -37,11 +46,120 @@ CRAFT_OK_X, CRAFT_OK_DY = 1310, 70
 DEFAULT_ITEM_PREFS = ("Счастливая звезда", "Перочинный нож", "Роликовые коньки", "Фотонная ячейка", "Пистолет мира")
 
 
-def env_int(name: str, default: int) -> int:
-    value = os.environ.get(name, "")
-    if value and not value.lstrip("-").isdigit():
-        sys.exit(f"{name} must be an integer, got {value!r}")
-    return int(value) if value else default
+def gold_floor() -> int:
+    value = os.environ.get("HSR_FLOOR", "")
+    return d.to_int(value, "HSR_FLOOR", 0, 999) if value else GOLD_FLOOR
+
+
+def wanted_names(names: tuple[str, ...], what: str) -> list[str]:
+    if not names:
+        sys.exit(f"give at least one {what} name")
+    empty = [n for n in names if not ocr.normalize(n)]
+    if empty:
+        sys.exit(f"{what} names without letters or digits match everything: {empty}")
+    return list(names)
+
+
+# Board readout: one screenshot, one OCR call.
+
+def components(mask: np.ndarray, min_cells: int) -> list[list[tuple[int, int]]]:
+    seen = np.zeros_like(mask)
+    found = []
+    for start in zip(*np.nonzero(mask)):
+        if seen[start]:
+            continue
+        cells, queue = [], deque([start])
+        seen[start] = True
+        while queue:
+            cy, cx = queue.popleft()
+            cells.append((cy, cx))
+            for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
+                if 0 <= ny < mask.shape[0] and 0 <= nx < mask.shape[1] and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    queue.append((ny, nx))
+        if len(cells) >= min_cells:
+            found.append(cells)
+    return found
+
+
+def occupied(view: Image.Image, token: str) -> bool:
+    x, y = slot_xy(token, view)
+    crop = view.crop((x - SLOT_HALF, y - SLOT_HALF, x + SLOT_HALF, y + SLOT_HALF))
+    return float(np.asarray(crop, dtype=np.int16).std()) > SLOT_OCCUPIED_STD
+
+
+def stars(view: Image.Image, token: str) -> int:
+    x, y = slot_xy(token, view)
+    dx0, dy0, dx1, dy1 = STAR_BAND
+    a = np.asarray(view.crop((int(x + dx0), int(y + dy0), int(x + dx1), int(y + dy1))), dtype=np.int16)
+    mask = (a[..., 0] > 225) & (a[..., 1] > 195) & (a[..., 2] > 130) & (a[..., 0] - a[..., 2] > 20)
+    return len(components(mask, 5))
+
+
+def misplaced(view: Image.Image, token: str) -> bool:
+    x, y = slot_xy(token, view)
+    dx0, dy0, dx1, dy1 = POSITION_ICON
+    a = np.asarray(view.crop((int(x + dx0), int(y + dy0), int(x + dx1), int(y + dy1))), dtype=np.int16)
+    return int(((a[..., 0] > 170) & (a[..., 1] < 120) & (a[..., 2] < 120)).sum()) >= RED_ICON_MIN_PX
+
+
+def slot_tokens(where: str, view: Image.Image) -> list[str]:
+    groups = {"b": [f"b{i}" for i in range(1, 10)], "f": [f"f{i}" for i in range(1, 5)],
+              "o": [f"o{i}" for i in range(1, offfield_slots(view) + 1)]}
+    if where == "all":
+        return groups["f"] + groups["o"] + groups["b"]
+    if where not in groups:
+        sys.exit("where must be b, f, o or all")
+    return groups[where]
+
+
+def chest_slots(view: Image.Image, rows: list[parse.Row]) -> set[str]:
+    """Bench slots holding an unopened chest or token (an «Открыть» label under the slot)."""
+    labels = [parse.center(r) for r in parse.find(rows, "Открыть") if r[1] > CHEST_LABEL_MIN_Y]
+    return {t for t in slot_tokens("b", view)
+            if any(abs(slot_xy(t, view)[0] - x) < SLOT_HALF * 2 for x, _ in labels)}
+
+
+def slots_line(view: Image.Image, rows: list[parse.Row]) -> str:
+    """"field f1:2★ f2:1★! ... | off o1:2★ | bench b1:1★ b9:chest (3/9)"; "!" = wrong row (empowerment lost)."""
+    chests = chest_slots(view, rows)
+    parts = []
+    for where, title in (("f", "field"), ("o", "off"), ("b", "bench")):
+        cells = []
+        for token in slot_tokens(where, view):
+            if token in chests:
+                cells.append(f"{token}:chest")
+            elif occupied(view, token):
+                count = stars(view, token)
+                cells.append(f"{token}:{count}★{'!' if misplaced(view, token) else ''}" if count else f"{token}:bond")
+        suffix = f" ({len(cells)}/9)" if where == "b" else ""
+        parts.append(f"{title} {' '.join(cells) or '-'}{suffix}")
+    return " | ".join(parts)
+
+
+def bond_line(view: Image.Image, bond: parse.BondRow) -> str:
+    """Lit thresholds are bright, unlit grey; an inactive bond shows "count/next" all grey."""
+    if not bond.thresholds:
+        return bond.name
+    x, y, w, h = bond.box
+    bright = (np.asarray(view.crop((x, y, x + w, y + h)), dtype=np.int16).max(axis=2) > BOND_LIT).any(axis=0)
+    text = bond.thresholds
+    lit = [m.group() for m in re.finditer(r"\d+", text)
+           if bright[int(m.start() / len(text) * w):max(int(m.end() / len(text) * w), 1)].sum() >= 2]
+    if not lit:
+        return f"{bond.name} {text} (off)"
+    return f"{bond.name} {text} (on {lit[-1]})"
+
+
+def board_report(view: Image.Image) -> list[str]:
+    """Status line, slots with stars and wrong-row flags, bonds; about one second without taps."""
+    rows = ocr.view_text(view, "ocr_board")
+    status = parse.board_status(rows)
+    streak = ocr.small_numbers([view.crop(STREAK_BOX)], "ocr_streak")[0] or "?"
+    lines = [f"{status} | streak {streak}", slots_line(view, rows)]
+    bonds = [bond_line(view, b) for b in parse.bond_rows(rows)]
+    lines.append("bonds: " + ("; ".join(bonds) if bonds else "-") + " (panel shows up to 7)")
+    return lines
 
 
 def status(view: Image.Image | None = None) -> parse.BoardStatus:
@@ -49,12 +167,15 @@ def status(view: Image.Image | None = None) -> parse.BoardStatus:
 
 
 def cmd_board() -> None:
-    """Close the shop and any layer, print units/level/gold."""
+    """Close the shop and any layer, then the board readout."""
     ensure_shop(False)
     view = grab_view()
-    print(status(view))
+    for line in board_report(view):
+        print(line)
     report(view)
 
+
+# Shop.
 
 def print_shop(img: Image.Image) -> list[tuple[str, str]]:
     cards = ocr.shop_cards(img)
@@ -80,15 +201,34 @@ def read_gold(img: Image.Image) -> int | None:
     return gold
 
 
+def buy_cards(slots: list[int], cards: list[tuple[str, str]]) -> tuple[list[str], int | None, bool]:
+    """Buy shop slots and verify each purchase by its slot becoming empty.
+
+    Purchases ignore the gold floor (it guards rerolls and XP); a wanted copy is what the gold is for.
+    Returns (bought names, gold after, blocked) - blocked when a tap did not buy (full bench, animation).
+    """
+    d.run("; ".join(f"tap shop{i}; wait 0.7" for i in slots))
+    img = d.grab()
+    after = ocr.shop_cards(img)
+    bought = [cards[i - 1][0] for i in slots if not after[i - 1][0]]
+    blocked = len(bought) < len(slots)
+    if blocked:
+        print("some purchases did not go through (bench full or an animation): sell or deploy, then retry")
+    return bought, read_gold(img), blocked
+
+
 def cmd_roll(max_refreshes: str, *names: str) -> None:
-    """Buy every shop card matching NAMES, rerolling up to MAX times (2 gold each); stop at HSR_FLOOR gold (50)."""
-    if not names:
-        sys.exit("usage: hsr roll MAX NAME [NAME ...]")
-    floor = env_int("HSR_FLOOR", ROLL_GOLD_FLOOR)
+    """Buy cards matching NAMES, reroll up to MAX times (2 gold each).
+
+    Matching cards are always bought; a reroll happens only while gold stays at HSR_FLOOR or above (default 50).
+    """
+    rolls = d.to_int(max_refreshes, "MAX", 0, 100)
+    wanted = wanted_names(names, "card")
+    floor = gold_floor()
     ensure_shop(True)
     bought: list[str] = []
     blind_rolls = 0
-    for roll in range(int(max_refreshes) + 1):
+    for roll in range(rolls + 1):
         img = d.grab()
         cards = print_shop(img)
         # With a full bench the cards are dimmed and their names stop reading; rerolling then wastes gold.
@@ -96,13 +236,14 @@ def cmd_roll(max_refreshes: str, *names: str) -> None:
         if blind_rolls >= ROLL_BLIND_LIMIT:
             print("shop names unreadable twice in a row (bench full?): sell or deploy units, then roll again")
             break
-        hits = [i for i, (name, _) in enumerate(cards, 1) if ocr.matches(name, list(names))]
-        if hits:
-            d.run("; ".join(f"tap shop{i}; wait 0.7" for i in hits))
-            bought += [cards[i - 1][0] for i in hits]
-            img = d.grab()
         gold = read_gold(img)
-        if roll == int(max_refreshes) or gold is None or gold - REFRESH_COST < floor:
+        hits = [i for i, (name, _) in enumerate(cards, 1) if ocr.matches(name, wanted)]
+        if hits:
+            got, gold, blocked = buy_cards(hits, cards)
+            bought += got
+            if blocked:
+                break
+        if roll == rolls or gold is None or gold - REFRESH_COST < floor:
             break
         d.run("tap refresh; wait 1.2")
     print("bought:", ", ".join(bought) or "nothing")
@@ -110,39 +251,54 @@ def cmd_roll(max_refreshes: str, *names: str) -> None:
 
 
 def cmd_buy(*slots: str) -> None:
+    """Buy shop cards by slot 1-5 and check that each purchase happened."""
+    picks = [d.to_int(s, "slot", 1, 5) for s in slots]
+    if not picks:
+        sys.exit("usage: hsr buy N [N ...]")
     ensure_shop(True)
-    d.run("; ".join(f"tap shop{s}; wait 0.7" for s in slots))
+    got, gold, _ = buy_cards(picks, ocr.shop_cards(d.grab()))
+    print(f"bought: {', '.join(got) or 'nothing'} | gold {gold}")
     report()
 
 
 def cmd_refresh(times: str = "1") -> None:
     ensure_shop(True)
-    d.run("; ".join("tap refresh; wait 1.2" for _ in range(int(times))))
+    d.run("; ".join("tap refresh; wait 1.2" for _ in range(d.to_int(times, "TIMES", 1, 50))))
+    print_shop(d.grab())
     report()
 
 
 def cmd_xp(times: str = "1") -> None:
-    d.run("; ".join("tap buy_xp; wait 0.6" for _ in range(int(times))))
+    ensure_shop(False)
+    d.run("; ".join("tap buy_xp; wait 0.6" for _ in range(d.to_int(times, "TIMES", 1, 30))))
+    print(status())
     report()
 
 
 def cmd_level(target: str) -> None:
-    """Buy XP until the level reaches TARGET or gold would drop below HSR_FLOOR (default 0)."""
-    floor = env_int("HSR_FLOOR", 0)
+    """Buy XP until the level reaches TARGET or gold would drop below HSR_FLOOR (default 50)."""
+    goal = d.to_int(target, "level", 1, MAX_LEVEL)
+    floor = gold_floor()
     ensure_shop(False)
     current = status()
     for _ in range(LEVEL_MAX_BUYS):
         if current.level is None or current.gold is None:
-            sys.exit(f"could not read level/gold: {current}")
-        if current.level >= int(target) or current.gold - 4 < floor:
+            sys.exit(f"could not read level/gold, nothing bought: {current}")
+        if current.level >= goal:
+            break
+        if current.gold - XP_COST < floor:
+            print(f"stopped at the gold floor {floor} (HSR_FLOOR)")
             break
         d.run("tap buy_xp; wait 0.8")
         current = status()
     print(current)
+    report()
 
+
+# Units.
 
 def drag_unit(move: str) -> None:
-    if ":" not in move:
+    if move.count(":") != 1:
         sys.exit(f"move must look like SRC:DST, got {move!r}")
     ensure_shop(False)
     view = grab_view()
@@ -150,60 +306,68 @@ def drag_unit(move: str) -> None:
     d.run(f"drag {src} {dst} 700; wait 0.9")
     dialog = state(grab_view())
     if dialog in SELECT_DIALOGS:
+        if os.environ.get("HSR_PICK") == "ask":
+            sys.exit(f"{move}: {dialog} dialog left open (HSR_PICK=ask): hsr look, then hsr select N")
         print(f"{move}: {dialog} dialog opened")
         resolve_select_dialog(dialog)
 
 
 def cmd_place(*moves: str) -> None:
     """Moves like b8:f1, f2:o1 or e1:f3; an occupied target swaps units, an item onto a unit equips it."""
+    if not moves:
+        sys.exit("usage: hsr place SRC:DST ...")
     for move in moves:
         drag_unit(move)
-    report()
+    ensure_shop(False)
+    view = grab_view()
+    print(board_report(view)[0])
+    print(slots_line(view, ocr.view_text(view, "ocr_board")))
+    report(view)
 
 
 def cmd_sell(*slots: str) -> None:
+    if not slots:
+        sys.exit("usage: hsr sell SLOT ...")
     for token in slots:
         ensure_shop(False)
-        d.run(f"tap {slot(token)}; wait 1; tap sell_btn; wait 1")
+        d.run(f"tap {slot(token)}; wait 1")
+        if state(grab_view()) != "unitpanel":
+            close_layers()
+            sys.exit(f"{token}: no unit panel opened, nothing sold")
+        d.run("tap sell_btn; wait 1")
     report()
 
 
-def unit_info(token: str) -> parse.UnitInfo:
+def unit_info(token: str) -> parse.UnitInfo | None:
     ensure_shop(False)
     d.run(f"tap {slot(token)}; wait 1.2")
-    info = parse.unit_panel(ocr.view_text(grab_view(), "ocr_panel"))
+    view = grab_view()
+    info = parse.unit_panel(ocr.view_text(view, "ocr_panel")) if state(view) == "unitpanel" else None
     close_layers()
     return info
 
 
 def cmd_info(target: str) -> None:
     """Name, cost, position, bonds and roles of one unit (unit panel OCR)."""
-    print(f"{target}: {unit_info(target)}")
-
-
-def occupied(view: Image.Image, token: str) -> bool:
-    x, y = slot_xy(token, view)
-    crop = view.crop((x - SLOT_HALF, y - SLOT_HALF, x + SLOT_HALF, y + SLOT_HALF))
-    return float(np.asarray(crop, dtype=np.int16).std()) > SLOT_OCCUPIED_STD
-
-
-def slot_tokens(where: str, view: Image.Image) -> list[str]:
-    groups = {"b": [f"b{i}" for i in range(1, 10)], "f": [f"f{i}" for i in range(1, 5)],
-              "o": [f"o{i}" for i in range(1, offfield_slots(view) + 1)]}
-    if where == "all":
-        return groups["f"] + groups["o"] + groups["b"]
-    if where not in groups:
-        sys.exit("where must be b, f, o or all")
-    return groups[where]
+    info = unit_info(target)
+    print(f"{target}: {info if info else 'no unit panel opened'}")
 
 
 def cmd_units(where: str = "all") -> None:
-    """Identify every occupied slot: f field, o off-field, b bench, or all (about 2 s per unit)."""
+    """Identify every occupied slot: f field, o off-field, b bench, or all (about 2 s per unit); chests skipped."""
     ensure_shop(False)
     view = grab_view()
+    chests = chest_slots(view, ocr.view_text(view, "ocr_board"))
     for token in [t for t in slot_tokens(where, view) if occupied(view, t)]:
-        print(f"{token}: {unit_info(token)}")
+        if token in chests:
+            print(f"{token}: chest (hsr chests)")
+            continue
+        info = unit_info(token)
+        print(f"{token}: {stars(view, token)}★{' wrong row' if misplaced(view, token) else ''} "
+              f"{info if info else 'no unit panel opened'}")
 
+
+# Orbs and chests.
 
 def find_orbs(view: Image.Image) -> list[tuple[float, float]]:
     """Crystal ore orbs: light grey or saturated blue blobs on the blue board."""
@@ -211,24 +375,8 @@ def find_orbs(view: Image.Image) -> list[tuple[float, float]]:
     a = np.asarray(view.crop(ORB_REGION), dtype=np.int16)[::ORB_STEP, ::ORB_STEP]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     mask = ((r > 130) & (g > 130)) | ((b > 225) & (g - r > 35))
-    seen = np.zeros_like(mask)
-    orbs = []
-    for start in zip(*np.nonzero(mask)):
-        if seen[start]:
-            continue
-        cells, queue = [], deque([start])
-        seen[start] = True
-        while queue:
-            cy, cx = queue.popleft()
-            cells.append((cy, cx))
-            for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
-                if 0 <= ny < mask.shape[0] and 0 <= nx < mask.shape[1] and mask[ny, nx] and not seen[ny, nx]:
-                    seen[ny, nx] = True
-                    queue.append((ny, nx))
-        if len(cells) >= ORB_MIN_CELLS:
-            ys, xs = zip(*cells)
-            orbs.append((x0 + np.mean(xs) * ORB_STEP, y0 + np.mean(ys) * ORB_STEP))
-    return orbs
+    return [(x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP, y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP)
+            for cells in components(mask, ORB_MIN_CELLS)]
 
 
 def open_orbs() -> int:
@@ -249,9 +397,17 @@ def cmd_orbs() -> None:
     report()
 
 
+def item_prefs(prefs: tuple[str, ...]) -> list[str]:
+    """Explicit names, else HSR_ITEMS (comma-separated client names), else the Himeko: Nova build."""
+    if prefs:
+        return wanted_names(prefs, "item")
+    env = [p.strip() for p in os.environ.get("HSR_ITEMS", "").split(",") if p.strip()]
+    return env or list(DEFAULT_ITEM_PREFS)
+
+
 def open_chests(prefs: tuple[str, ...]) -> int:
     """Open every «Открыть» item on the bench; a lucky token opens the expert dialog and stops here."""
-    wanted = [ocr.normalize(p) for p in (prefs or DEFAULT_ITEM_PREFS)]
+    wanted = [ocr.normalize(p) for p in item_prefs(prefs)]
     opened = 0
     for _ in range(CHEST_MAX):
         ensure_shop(False)
@@ -264,9 +420,9 @@ def open_chests(prefs: tuple[str, ...]) -> int:
         if current == "expert":
             for i, texts in enumerate(parse.dialog_cards("expert", ocr.view_text(view)), 1):
                 print(f"  {i}: {' | '.join(texts)}")
-            sys.exit("lucky token opened «Приглашение эксперта»: choose with hsr expert N")
+            sys.exit("a token opened «Приглашение эксперта»: choose with hsr expert N")
         if current != "chest":
-            sys.exit(f"chest did not open: {current} {d.save_view(view, 'stuck')}")
+            sys.exit(f"chest did not open, screen {current}: {d.save_view(view, 'stuck')} (hsr look)")
         names = parse.chest_names(ocr.view_text(view))
         card = next((i for want in wanted for i, name in enumerate(names, 1) if want in ocr.normalize(name)), 1)
         print(f"chest: {names} -> {names[card - 1]}")
@@ -276,19 +432,29 @@ def open_chests(prefs: tuple[str, ...]) -> int:
 
 
 def cmd_chests(*prefs: str) -> None:
-    """Open every bench chest; take the first item matching PREFS (substring), else the first card."""
+    """Open every bench chest; take the first item matching PREFS (client names), else the first card."""
     print(f"chests opened: {open_chests(prefs)}")
     report()
 
 
+# Items.
+
+def ring_score(view: Image.Image, x: float, y: float) -> float:
+    """Share of light-grey pixels on the square frame of an item tile, best over a few frame sizes."""
+    a = np.asarray(view, dtype=np.int16)
+    best = 0.0
+    for half in ITEM_RING_HALVES:
+        x0, x1, y0, y1 = int(x - half), int(x + half), int(y - half), int(y + half)
+        ring = np.concatenate([a[y0, x0:x1], a[y1, x0:x1], a[y0:y1, x0], a[y0:y1, x1]])
+        grey = (ring.min(axis=1) > 95) & (ring.max(axis=1) - ring.min(axis=1) < 45)
+        best = max(best, float(grey.mean()))
+    return best
+
+
 def item_slots(view: Image.Image) -> list[str]:
-    """Occupied item slots, top to bottom: e1-e6 in the right column, then e7-e9 in the left one."""
-    occupied_slots = []
-    for name in [f"e{i}" for i in range(1, 10)]:
-        x, y = d.resolve(name, d.load_points())
-        if np.asarray(view.crop((x - 18, y - 18, x + 18, y + 18)), dtype=np.int16).std() > ITEM_SLOT_MIN_STD:
-            occupied_slots.append(name)
-    return occupied_slots
+    """Occupied item slots: e1-e6 in the right column, then e7-e9 in the left one (framed tiles only)."""
+    points = d.load_points()
+    return [f"e{i}" for i in range(1, 10) if ring_score(view, *points[f"e{i}"]) >= ITEM_RING_MIN]
 
 
 def list_items() -> list[tuple[str, str]]:
@@ -297,34 +463,43 @@ def list_items() -> list[tuple[str, str]]:
     for name in item_slots(grab_view()):
         d.run(f"tap {name}; wait 1")
         title = parse.item_title(ocr.view_text(grab_view(), "ocr_item"))
-        d.back(0.8)
         if not title:
-            break  # empty slot: the column is filled from the top, nothing below
+            break  # no tooltip opened: do not press BACK on the bare board
         found.append((name, " / ".join(title[:2])))
+        d.back(0.8)
     close_layers()
     return found
 
 
 def cmd_items() -> None:
     """Name every item slot (tooltip OCR). Order changes after unequip or craft: rerun before crafting."""
-    for name, title in list_items():
+    items = list_items()
+    for name, title in items:
         print(f"{name}: {title}")
+    if not items:
+        print("no items")
+
+
+def is_item_slot(token: str) -> bool:
+    return token[:1] == "e" and token[1:].isdigit() and 1 <= int(token[1:]) <= 9
 
 
 def item_slot_by_name(items: list[tuple[str, str]], wanted: str, skip: str | None = None) -> str:
     for name, title in items:
         if name != skip and ocr.normalize(wanted) in ocr.normalize(title):
             return name
-    sys.exit(f"item not found: {wanted} (have: {', '.join(t.split(' / ')[0] for _, t in items)})")
+    sys.exit(f"item not found: {wanted} (have: {', '.join(t.split(' / ')[0] for _, t in items) or 'nothing'})")
 
 
 def cmd_craft(src: str, dst: str) -> None:
-    """Merge item SRC onto item DST. Slots (e1-e9) or item names; names are resolved with items first."""
-    if not (src[:1] == "e" and src[1:].isdigit() and dst[:1] == "e" and dst[1:].isdigit()):
+    """Merge item SRC onto item DST. Slots (e1-e9) or client item names; names re-read the item column."""
+    if not (is_item_slot(src) and is_item_slot(dst)):
         items = list_items()
-        src = src if src[1:].isdigit() else item_slot_by_name(items, src)
-        dst = dst if dst[1:].isdigit() else item_slot_by_name(items, dst, skip=src)
+        dst = dst if is_item_slot(dst) else item_slot_by_name(items, wanted_names((dst,), "item")[0])
+        src = src if is_item_slot(src) else item_slot_by_name(items, wanted_names((src,), "item")[0], skip=dst)
         print(f"craft {src} -> {dst}")
+    if src == dst:
+        sys.exit("an item cannot be merged with itself")
     ensure_shop(False)
     _, target_y = d.resolve(dst, d.load_points())  # the ✓ button opens just below the target row
     d.run(f"drag {src} {dst} 700; wait 1; tap {CRAFT_OK_X},{target_y + CRAFT_OK_DY:.0f}; wait 1.5")
@@ -332,30 +507,35 @@ def cmd_craft(src: str, dst: str) -> None:
 
 
 def cmd_equip(item: str, target: str) -> None:
-    """Equip an item by slot (e1-e9) or by name onto a unit slot."""
-    if not (item[:1] == "e" and item[1:].isdigit()):
-        item = item_slot_by_name(list_items(), item)
+    """Equip an item by slot (e1-e9) or client name onto a unit slot."""
+    if not is_item_slot(item):
+        item = item_slot_by_name(list_items(), wanted_names((item,), "item")[0])
     drag_unit(f"{item}:{target}")
     report()
 
 
 def cmd_unequip(*slots: str) -> None:
     """Drag the dismantling wrench onto units: their items return to the item column, no dialog."""
+    if not slots:
+        sys.exit("usage: hsr unequip SLOT ...")
     ensure_shop(False)
     view = grab_view()
     d.run("; ".join(f"drag wrench {slot(s, view)} 800; wait 1.2" for s in slots))
     report()
 
 
-def cmd_prep(max_refreshes: str = "0", *names: str) -> None:
-    """Routine start of a node: orbs, chests, optional roll for NAMES, then units/level/gold."""
+def cmd_prep(*args: str) -> None:
+    """Routine start of a node: orbs, chests, optional roll (MAX NAME...), then the board readout."""
+    if args and (not args[0].isdigit() or len(args) == 1):
+        sys.exit("usage: hsr prep [MAX NAME ...]")
     print(f"orbs: {open_orbs()} presses")
     print(f"chests opened: {open_chests(())}")
-    if names:
-        cmd_roll(max_refreshes, *names)
+    if args:
+        cmd_roll(args[0], *args[1:])
     ensure_shop(False)
     view = grab_view()
-    print(status(view))
+    for line in board_report(view):
+        print(line)
     report(view)
 
 

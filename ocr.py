@@ -1,10 +1,11 @@
 """Shop card names through the macOS Vision OCR helper (./ocr, built from ocr.swift)."""
 import difflib
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 import device as d
 
@@ -27,7 +28,13 @@ def white_text(crop: Image.Image) -> Image.Image:
 
 def boxes(path: Path) -> list[tuple[int, int, int, int, str]]:
     """All text boxes of an image: (x, y, w, h, text) in image pixels."""
-    out = subprocess.run([str(OCR_BIN), str(path)], capture_output=True, text=True, check=True).stdout
+    if not OCR_BIN.exists():
+        sys.exit(f"OCR helper missing: swiftc -O {OCR_BIN.with_suffix('.swift')} -o {OCR_BIN}")
+    result = subprocess.run([str(OCR_BIN), str(path)], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"OCR failed on {path}: {result.stderr.strip()[:200]} "
+                 "(inside the Claude Code sandbox Vision cannot load its model: run without the sandbox)")
+    out = result.stdout
     found = []
     for line in out.splitlines():
         box, _, text = line.partition("\t")
@@ -62,6 +69,39 @@ def read_rows(img: Image.Image, boxes: list[tuple[float, float, float, float]], 
         row = min(y // row_h, len(crops) - 1)
         texts[row] = f"{texts[row]} {text}".strip()
     return texts
+
+
+LABEL_FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
+LABEL_SCALE = 4
+
+
+def small_numbers(crops: list[Image.Image], name: str = "ocr_digits") -> list[str]:
+    """Read lone numbers (streak flame, badges). Vision skips a single isolated digit, so each crop is
+    enlarged and put after a drawn label ("K0:") to look like a line of text."""
+    try:
+        font = ImageFont.truetype(LABEL_FONT, 60)
+    except OSError:
+        font = ImageFont.load_default()
+    tiles = [c.resize((c.width * LABEL_SCALE, c.height * LABEL_SCALE), Image.LANCZOS) for c in crops]
+    height = max(t.height for t in tiles) + 40
+    sheet = Image.new("RGB", (sum(t.width + 230 for t in tiles) + 40, height), "black")
+    draw = ImageDraw.Draw(sheet)
+    x, spans = 20, []
+    for i, tile in enumerate(tiles):
+        draw.text((x, (height - 66) // 2), f"K{i}:", font=font, fill="white")
+        spans.append((x, x + 130 + tile.width))
+        sheet.paste(tile, (x + 130, 20))
+        x += 130 + tile.width + 100
+    path = d.work_path(f"{name}.png")
+    sheet.save(path)
+    found = [""] * len(tiles)
+    for bx, by, bw, bh, text in boxes(path):
+        cx = bx + bw / 2
+        for i, (a, b) in enumerate(spans):
+            digits = "".join(ch for ch in text.split(":")[-1] if ch.isdigit())
+            if a <= cx <= b and digits and not found[i]:
+                found[i] = digits
+    return found
 
 
 def shop_cards(img: Image.Image) -> list[tuple[str, str]]:
@@ -100,6 +140,8 @@ def matches(card_name: str, wanted: list[str]) -> str | None:
         return None
     for target in wanted:
         want = normalize(target)
+        if not want:
+            continue  # ":" or "★" would otherwise match every card
         if sorted(got) == sorted(want):
             return target
         for candidate in (got, got[::-1]):

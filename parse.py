@@ -15,9 +15,16 @@ CARD_TEXT_Y0, CARD_TEXT_Y1 = 140, 760
 CARD_HALF_WIDTH = 190
 # The expert dialog leaves the left bond panel (x < 150) visible; other dialogs cover the whole screen.
 CARD_MIN_X = {"expert": 150}
+CARD_MAX_Y = {"expert": 360}
 MAX_UNITS = 13  # level 10 plus Wealth Gems
+NODE_TYPES = ("Битва", "Встреча", "Босс", "Награды", "Снабжение", "Стратегия")
+SELECT_TEXT_Y0, SELECT_TEXT_Y1, SELECT_HALF_WIDTH = 300, 400, 105
+LOOT_Y0, LOOT_Y1 = 480, 600
+BOND_X0, BOND_X1, BOND_Y0, BOND_Y1 = 84, 115, 115, 650
+BOND_NAME_GAP = 30  # two-line names are ~20 px apart; the next bond's name is ~75 px below
 SUPPLY_CENTER_X, SUPPLY_STEP_X = 700, 270
 SUPPLY_ITEM_Y0, SUPPLY_ITEM_Y1 = 560, 615
+SUPPLY_NAME_Y0, SUPPLY_NAME_Y1 = 460, 500
 CHEST_FIRST_X, CHEST_STEP_X, CHEST_CARDS = 430, 265, 4
 CHEST_NAME_Y0, CHEST_NAME_Y1, CHEST_NAME_MIN_X = 225, 285, 300
 ITEM_TIP_MIN_X, ITEM_TIP_Y0, ITEM_TIP_Y1 = 880, 115, 190  # tooltip moves left when items fill two columns
@@ -58,19 +65,26 @@ class BoardStatus:
     level: int | None = None
     xp: str | None = None
     gold: int | None = None
+    node: str | None = None
+    node_type: str | None = None
+    hp: int | None = None
+    interest: int | None = None
+    difficulty: int | None = None
 
     def __str__(self) -> str:
         def show(value: object) -> str:
             return "?" if value is None else str(value)
-        return (f"units {show(self.placed)}/{show(self.limit)} | level {show(self.level)} "
-                f"(xp {show(self.xp)}) | gold {show(self.gold)}")
+        head = f"node {show(self.node)} {self.node_type or ''}".rstrip()
+        return (f"{head} | HP {show(self.hp)} | gold {show(self.gold)} (+{show(self.interest)} interest) | "
+                f"level {show(self.level)} (xp {show(self.xp)}) | units {show(self.placed)}/{show(self.limit)} | "
+                f"enemy difficulty {show(self.difficulty)}")
 
 
 def parse_counter(text: str) -> tuple[int, int] | None:
     """The "placed/limit" counter. OCR adds the person icon as a leading digit ("85/5")
     and sometimes reads the slash as "1" ("8717" = icon + 7/7)."""
     text = re.sub(r"[|lI\\]", "/", text.strip())
-    plain = re.fullmatch(r"\D*(\d+)\s*/\s*(\d+)\D*", text)
+    plain = re.search(r"(\d+)\s*/\s*(\d+)", text)  # "8 6/7" and "6/7 8" carry the counter too
     if plain:
         placed, limit = (int(v) for v in plain.groups())
         if placed > limit and placed >= 10:
@@ -96,19 +110,79 @@ def board_status(rows: list[Row]) -> BoardStatus:
             if counter:
                 placed, limit = counter
     level_text = " ".join(r[4] for r in sorted(rows, key=lambda r: (r[1], r[0])) if in_box(r, 0, 740, 170, 850))
-    level_match = re.search(r"[Уу]р\.?\s*(\d+)", level_text)
+    level_match = re.search(r"[Уу]р\.?\s*(\d+)(?!\d|\s*/)", level_text)  # never the XP numerator ("Ур. 2/36")
     xp_match = re.search(r"(\d+/\d+)", level_text)
-    gold_digits = [re.sub(r"\D", "", r[4]) for r in rows if in_box(r, 1280, 760, 1380, 820)]
-    gold = next((int(g) for g in gold_digits if g), None)
+    gold = first_int(r[4] for r in rows if in_box(r, 1280, 760, 1380, 820))
+    interest = first_int(r[4] for r in rows if in_box(r, 1270, 715, 1340, 760))  # "G 4" above the gold
+    hp = first_int(r[4] for r in rows if in_box(r, 980, 35, 1070, 80))
+    difficulty = first_int(r[4] for r in rows if in_box(r, 90, 40, 180, 90))  # number on the rank badge
+    node = next((m.group(1) for r in rows if in_box(r, 300, 35, 460, 85) for m in [re.search(r"(\d-\d)", r[4])] if m),
+                None)
+    node_type = next((r[4] for r in rows if in_box(r, 440, 62, 980, 90) and r[4] in NODE_TYPES), None)
     return BoardStatus(placed, limit, int(level_match.group(1)) if level_match else None,
-                       xp_match.group(1) if xp_match else None, gold)
+                       xp_match.group(1) if xp_match else None, gold, node, node_type, hp, interest, difficulty)
+
+
+def first_int(texts) -> int | None:
+    for text in texts:
+        digits = re.sub(r"\D", "", text)
+        if digits:
+            return int(digits)
+    return None
+
+
+@dataclass(frozen=True)
+class BondRow:
+    name: str
+    thresholds: str  # as shown: "2/4/6/9" for an active bond, "1/3" (count/next) for an inactive one
+    box: tuple[int, int, int, int]  # threshold text box, for colour checks
+
+
+def bond_rows(rows: list[Row]) -> list[BondRow]:
+    """Bonds in the left panel: a name (one or two lines) followed by its threshold line."""
+    panel = sorted((r for r in rows if BOND_X0 <= r[0] <= BOND_X1 and BOND_Y0 < r[1] < BOND_Y1),
+                   key=lambda r: r[1])
+    bonds: list[BondRow] = []
+    name_parts: list[str] = []
+    last_name_y = None
+    for x, y, w, h, text in panel:
+        numbers = re.sub(r"[^\d/]", "", text)
+        if re.fullmatch(r"\d+(/\d+)+/?", numbers or "-") and not any(c.isalpha() for c in text):
+            if name_parts:
+                bonds.append(BondRow(" ".join(name_parts), clean_thresholds(numbers), (x, y, w, h)))
+            name_parts = []
+        elif any(c.isalpha() for c in text):
+            if name_parts and last_name_y is not None and y - last_name_y > BOND_NAME_GAP:
+                bonds.append(BondRow(" ".join(name_parts), "", (0, 0, 0, 0)))  # unique bond: no threshold line
+                name_parts = []
+            name_parts.append(text.lstrip("/|•").strip())
+            last_name_y = y
+    if name_parts:
+        bonds.append(BondRow(" ".join(name_parts), "", (0, 0, 0, 0)))
+    return bonds
+
+
+def clean_thresholds(numbers: str) -> str:
+    """Thresholds rise left to right; a first number above the second carries a stray icon digit ("12/4/6")."""
+    parts = [p for p in numbers.split("/") if p]
+    if len(parts) >= 2 and len(parts[0]) > 1 and int(parts[0]) > int(parts[1]):
+        parts[0] = parts[0][1:]
+    return "/".join(parts)
 
 
 def supply_centers(rows: list[Row]) -> list[float]:
-    """Supply shows 4 or 5 centred cards; count them by the item-name row under the portraits."""
-    xs = sorted(x for x, y, w, h, _ in rows if SUPPLY_ITEM_Y0 < y < SUPPLY_ITEM_Y1)
-    count = sum(1 for i, x in enumerate(xs) if i == 0 or x - xs[i - 1] > SUPPLY_STEP_X / 2) or 4
+    """Supply shows 4 or 5 centred cards: count clusters in the character-name and item-name rows, take the larger."""
+    def clusters(y0: float, y1: float) -> int:
+        xs = sorted(x for x, y, w, h, _ in rows if y0 < y < y1)
+        return sum(1 for i, x in enumerate(xs) if i == 0 or x - xs[i - 1] > SUPPLY_STEP_X / 2)
+
+    count = max(clusters(SUPPLY_NAME_Y0, SUPPLY_NAME_Y1), clusters(SUPPLY_ITEM_Y0, SUPPLY_ITEM_Y1)) or 4
     return [SUPPLY_CENTER_X + (i - (count + 1) / 2) * SUPPLY_STEP_X for i in range(1, count + 1)]
+
+
+def supply_picked(rows: list[Row]) -> bool:
+    """«Выбрано 1/1» once a package is selected (it reads «Выбрано 0/1» before)."""
+    return any(re.search(r"Выбрано\s*1\s*/\s*1", r[4]) for r in rows)
 
 
 def card_columns(rows: list[Row], centers: list[float] | tuple[float, ...], min_x: float = 0) -> list[list[str]]:
@@ -126,8 +200,14 @@ def card_columns(rows: list[Row], centers: list[float] | tuple[float, ...], min_
 
 def dialog_cards(state: str, rows: list[Row]) -> list[list[str]] | None:
     """Card texts for choice / supply / encounter / expert / chest dialogs, None for other screens."""
+    if state == "chest":
+        return [[name] for name in chest_names(rows)]
     centers = supply_centers(rows) if state == "supply" else CARD_COLUMNS.get(state)
-    return card_columns(rows, centers, CARD_MIN_X.get(state, 0)) if centers else None
+    if not centers:
+        return None
+    # The expert dialog only covers the top of the board: board labels below it are not card text.
+    rows = [r for r in rows if r[1] < CARD_MAX_Y.get(state, CARD_TEXT_Y1)]
+    return card_columns(rows, centers, CARD_MIN_X.get(state, 0))
 
 
 def chest_names(rows: list[Row]) -> list[str]:
@@ -161,14 +241,46 @@ def mission_rows(rows: list[Row]) -> list[tuple[str, str]]:
 
 
 def result_summary(rows: list[Row]) -> str:
-    """One line from «Испытание завершено»: node, win streak, team HP, gold after the fight."""
+    """One line from the node result: won/lost, node, win streak, team HP, gold after the fight.
+
+    A win says «Испытание завершено», a loss «Испытание окончено».
+    """
     text = " ".join(r[4] for r in rows)
+    outcome = "LOST" if "окончено" in text else "WON" if "завершено" in text else "?"
     node = re.search(r"\b(\d-\d)\b", text)
     streak = re.search(r"[×x]\s?(\d+)", text)
     hp = re.search(r"[НH]Р команды\s*(\d+)", text)
     gold = [t for x, y, w, h, t in rows if x > RESULT_GOLD_MIN_X and y < RESULT_GOLD_MAX_Y and t.isdigit()]
-    return (f"node {node.group(1) if node else '?'} streak x{streak.group(1) if streak else '?'} "
+    return (f"{outcome} node {node.group(1) if node else '?'} streak x{streak.group(1) if streak else '?'} "
             f"HP {hp.group(1) if hp else '?'} gold {gold[0] if gold else '?'}")
+
+
+def select_cards(rows: list[Row]) -> list[list[str]]:
+    """Bond pick dialogs (companion, festivities): texts of each card, centred on its «Подробнее» button.
+
+    The card under the «Выбрано» label is the current pick and gets a "[picked]" entry.
+    """
+    centers = sorted(center(r)[0] for r in find(rows, "Подробнее"))
+    columns: list[list[str]] = [[] for _ in centers]
+    if not centers:
+        return columns
+
+    def nearest(x: float) -> int:
+        return min(range(len(centers)), key=lambda i: abs(centers[i] - x))
+
+    for row in sorted(rows, key=lambda r: r[1]):
+        cx = center(row)[0]
+        if SELECT_TEXT_Y0 < row[1] < SELECT_TEXT_Y1 and abs(centers[nearest(cx)] - cx) < SELECT_HALF_WIDTH:
+            columns[nearest(cx)].append(strip_icon(row[4]))
+    for row in find(rows, "Выбрано"):
+        if row[1] < SELECT_TEXT_Y0:
+            columns[nearest(center(row)[0])].append("[picked]")
+    return columns
+
+
+def loot_text(rows: list[Row]) -> str:
+    """«Полученные предметы»: counts and item names as read (single-digit counts are often missed)."""
+    return " ".join(r[4] for r in sorted(rows, key=lambda r: (r[1], r[0])) if LOOT_Y0 < r[1] < LOOT_Y1)
 
 
 def rank_line(rows: list[Row]) -> str:

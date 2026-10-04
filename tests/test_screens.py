@@ -9,11 +9,16 @@ import screen
 
 EXPECTED_STATES = {
     "battle": "battle", "battle_cutscene": "battle", "board6": "board", "board7": "board", "chest": "chest",
-    "choice": "choice", "companion": "companion", "difficulty": "difficulty", "encounter": "encounter",
-    "expert": "expert", "final": "final", "invasion": "invasion", "loot": "loot", "menu": "menu",
-    "missions": "missions", "notfull": "notfull", "rankprogress": "rankprogress", "rankup": "rankup",
-    "result": "result", "resume": "resume", "shop": "shop", "stats": "stats", "summary": "summary",
-    "supply": "supply", "unitpanel": "unitpanel",
+    "choice": "choice", "companion": "companion", "databank": "databank", "difficulty": "difficulty",
+    "encounter": "encounter", "expert": "expert", "final": "final", "invasion": "invasion", "loot": "loot",
+    "menu": "menu", "missions": "missions", "notfull": "notfull", "promo": "promo", "rankprogress": "rankprogress",
+    "rankup": "rankup", "result": "result", "resume": "resume", "shop": "shop", "stats": "stats",
+    "summary": "summary", "supply": "supply", "unitpanel": "unitpanel",
+}
+# Hand-labelled from the fixtures: stars per occupied slot, "!" = red position icon (wrong row).
+BOARD_LABELS = {
+    "board6": "f1:1 f2:1! f3:2 f4:1 o1:2 o2:2 b1:1 b2:1 b8:1 b9:1",
+    "board7": "f1:1 f2:1 f3:2 f4:1 o1:1 o2:1! o7:0 b1:1 b5:1",
 }
 
 
@@ -34,6 +39,12 @@ class StateTest(unittest.TestCase):
     def test_black_screen_is_unknown(self):
         self.assertEqual(screen.state(Image.new("RGB", (1400, 934), "black")), "unknown")
 
+    def test_board_with_covered_shop_button_is_not_board(self):
+        """An overlay without its own template must not pass as the board (the shop tap would hit «Продать»)."""
+        view = fixture("board6")
+        view.paste(fixture("unitpanel").crop((1250, 820, 1360, 875)), (1250, 820))
+        self.assertEqual(screen.state(view), "unknown")
+
 
 class BoardGeometryTest(unittest.TestCase):
     def test_offfield_box_count(self):
@@ -45,10 +56,19 @@ class BoardGeometryTest(unittest.TestCase):
         self.assertEqual(screen.slot("o1", fixture("board7")), "372,566")
         self.assertEqual(screen.slot("b3", fixture("board6")), "b3")
 
-    def test_occupied_slots(self):
-        view = fixture("board6")
-        occupied = [t for t in board.slot_tokens("all", view) if board.occupied(view, t)]
-        self.assertEqual(occupied, ["f1", "f2", "f3", "f4", "o1", "o2", "b1", "b2", "b8", "b9"])
+    def test_occupied_slots_stars_and_wrong_rows(self):
+        for name, labels in BOARD_LABELS.items():
+            view = fixture(name)
+            found = []
+            for token in board.slot_tokens("all", view):
+                if board.occupied(view, token):
+                    found.append(f"{token}:{board.stars(view, token)}{'!' if board.misplaced(view, token) else ''}")
+            with self.subTest(name=name):
+                self.assertEqual(" ".join(found), labels)
+
+    def test_item_slots(self):
+        self.assertEqual(board.item_slots(fixture("board6")), ["e1", "e2", "e3", "e4"])
+        self.assertEqual(board.item_slots(fixture("board7")), ["e1", "e2", "e3", "e4", "e5", "e6", "e7"])
 
     def test_no_orbs_on_a_cleared_board(self):
         self.assertEqual(board.find_orbs(fixture("board6")), [])
