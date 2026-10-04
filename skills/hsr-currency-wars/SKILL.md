@@ -15,7 +15,7 @@ so most turns need one command and one look. Fights are HSR auto-battle: never s
 
 ## Setup
 
-1. Run every `hsr`/`adb` command with the sandbox disabled: adb needs localhost:5037 (`could not install *smartsocket* listener: Operation not permitted`).
+1. Run every `hsr`/`adb` command with the sandbox disabled (Bash tool `dangerouslyDisableSandbox: true`): adb needs localhost:5037 (`could not install *smartsocket* listener: Operation not permitted`).
 2. Wi-Fi: `hsr wifi IP:PORT CODE` with the pairing address and code from «Отладка по Wi-Fi → Сопряжение с помощью кода». Mac and device must share a subnet; VPN can hijack the route.
 3. `hsr doctor`: device, resolution profile, game in foreground. New resolution = new `profiles/<WxH>/`: re-save points and templates.
 4. If `./ocr` is missing: `swiftc -O ocr.swift -o ocr`.
@@ -37,8 +37,13 @@ so most turns need one command and one look. Fights are HSR auto-battle: never s
 | `unitpanel` | `hsr board` closes it |
 | `unknown` | `hsr shot`, read it, add a template for the new screen |
 
-Prepare a node: `hsr orbs` → `hsr shop` (prints gold and card names) → `hsr roll MAX NAME...` or `hsr buy N` →
+Prepare a node: `hsr orbs` → `hsr shop` (prints gold and card names) → `hsr roll` or `hsr buy N` →
 `hsr sell`, `hsr xp`, `hsr place b5:o2 e1:f3`, `hsr craft e2 e1` → `hsr fight`.
+
+`hsr roll MAX NAME...`: MAX is the number of rerolls (2 gold each), not gold. Each pass buys every card
+matching any NAME (no copy cap), then rerolls; it stops early when the next reroll would drop gold below
+`HSR_FLOOR` (default 50 = max interest). Quote names with spaces or colons. Examples:
+`hsr roll 6 "Керидра"` (keeps 50 gold), `HSR_FLOOR=0 hsr roll 15 "Химеко: Нова"` (spend everything).
 
 ## Decisions that worked (A2, Zero-Sum Game, 4.6)
 
@@ -54,5 +59,5 @@ Prepare a node: `hsr orbs` → `hsr shop` (prints gold and card names) → `hsr 
 - Some board orbs never open; `orbs` gives up after two taps on the same spot.
 - The craft ✓ follows the target item row; `craft` handles it, raw taps do not.
 - Card-name OCR can reverse short words or mix Latin letters; `roll` matches fuzzily at 0.8. Check `bought:`.
-- `fight` exits after 40 s if the fight did not start: read the `stuck` screenshot.
+- `fight` exits after 40 s if the fight did not start: read `/tmp/claude-501/hsr/stuck.png`; usually an open panel or a new dialog. Handle it by the state table, then rerun `fight`.
 - Placement limit counts on-field + off-field; a drag past it fails silently.
