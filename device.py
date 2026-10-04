@@ -1,6 +1,7 @@
 """Device layer: adb screenshots, input batches, named points and screen templates."""
 import gzip
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -11,7 +12,8 @@ import numpy as np
 from PIL import Image
 
 VIEW_W = 1400
-WORK = Path("/tmp/claude-501/hsr")
+# Same path inside and outside the Claude Code sandbox; HSR_WORK overrides it.
+WORK = Path(os.environ.get("HSR_WORK", "/tmp/claude-501/hsr"))
 SCREEN_FILE = WORK / "screen.json"
 PROFILES = Path(__file__).resolve().with_name("profiles")
 GAME_PACKAGE = "com.HoYoverse.hkrpgoversea"
@@ -42,13 +44,23 @@ def to_view(img: Image.Image) -> Image.Image:
     return img.resize((VIEW_W, round(img.height / k)), Image.LANCZOS)
 
 
+def work_path(name: str) -> Path:
+    WORK.mkdir(parents=True, exist_ok=True)
+    return WORK / name
+
+
 def save_view(img: Image.Image, name: str = "s") -> Path:
-    path = WORK / f"{name}.png"
+    path = work_path(f"{name}.png")
     (img if img.width == VIEW_W else to_view(img)).save(path)
     return path
 
 
 def screen_size() -> tuple[int, int]:
+    """Device resolution: HSR_PROFILE=WxH (offline work, tests), else the last screenshot, else a new one."""
+    profile = os.environ.get("HSR_PROFILE")
+    if profile:
+        width, height = profile.lower().split("x")
+        return int(width), int(height)
     if not SCREEN_FILE.exists():
         grab()
     size = json.loads(SCREEN_FILE.read_text())
@@ -149,21 +161,30 @@ def save_template(name: str, view: Image.Image, box: tuple[int, int, int, int]) 
     index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n")
 
 
-def match_templates(view: Image.Image) -> list[tuple[float, str]]:
+_template_cache: dict[str, tuple[float, list[tuple[str, tuple[int, int, int, int], np.ndarray]]]] = {}
+
+
+def load_templates() -> list[tuple[str, tuple[int, int, int, int], np.ndarray]]:
+    """Templates of the current profile, cached until index.json changes (state() runs several times a second)."""
     index_path = templates_dir() / "index.json"
     if not index_path.exists():
         return []
+    key, mtime = str(index_path), index_path.stat().st_mtime
+    cached = _template_cache.get(key)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    loaded = [(name, tuple(box), np.asarray(Image.open(templates_dir() / f"{name}.png").convert("RGB"), dtype=np.int16))
+              for name, box in json.loads(index_path.read_text()).items()]
+    _template_cache[key] = (mtime, loaded)
+    return loaded
+
+
+def match_templates(view: Image.Image) -> list[tuple[float, str]]:
     scores = []
-    for name, (x, y, w, h) in json.loads(index_path.read_text()).items():
-        ref = np.asarray(Image.open(templates_dir() / f"{name}.png").convert("RGB"), dtype=np.int16)
+    for name, (x, y, w, h), ref in load_templates():
         cur = np.asarray(view.crop((x, y, x + w, y + h)), dtype=np.int16)
         scores.append((float(np.abs(ref - cur).mean()), name))
     return sorted(scores)
-
-
-def best_template(view: Image.Image) -> str | None:
-    scores = match_templates(view)
-    return scores[0][1] if scores and scores[0][0] <= TEMPLATE_MAX_DIFF else None
 
 
 def wait_until(predicate, timeout: float, interval: float = 1.0) -> Image.Image | None:

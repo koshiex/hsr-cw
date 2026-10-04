@@ -42,7 +42,7 @@ def run_ocr(path: Path) -> list[tuple[int, str]]:
 
 def view_text(view: Image.Image, name: str = "ocr_view") -> list[tuple[int, int, int, int, str]]:
     """Text boxes of a view-size screenshot, in view coordinates."""
-    path = d.WORK / f"{name}.png"
+    path = d.work_path(f"{name}.png")
     view.save(path)
     return boxes(path)
 
@@ -55,7 +55,7 @@ def read_rows(img: Image.Image, boxes: list[tuple[float, float, float, float]], 
     sheet = Image.new("L", (max(c.width for c in crops) + 2 * ROW_PAD_PX, row_h * len(crops)), 255)
     for i, crop in enumerate(crops):
         sheet.paste(crop, (ROW_PAD_PX, i * row_h + ROW_PAD_PX // 2))
-    path = d.WORK / f"{name}.png"
+    path = d.work_path(f"{name}.png")
     sheet.save(path)
     texts = [""] * len(crops)
     for y, text in run_ocr(path):

@@ -1,0 +1,111 @@
+"""Decision dialogs: investment cards, supply, encounters, experts, bond picks and chests."""
+import sys
+
+from PIL import Image
+
+import device as d
+import ocr
+import parse
+from screen import SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_X, grab_view, report, settle_after, state
+
+EXPERT_CARD_Y = 200
+SUPPLY_CARD_Y = 450
+CHEST_Y = 200
+
+
+def card_texts(view: Image.Image, current: str) -> list[list[str]] | None:
+    return parse.dialog_cards(current, ocr.view_text(view))
+
+
+def print_cards(cards: list[list[str]]) -> None:
+    for i, texts in enumerate(cards, 1):
+        print(f"  {i}: {' | '.join(texts)}")
+
+
+def cmd_read() -> None:
+    """OCR the open choice / supply / encounter / expert / chest dialog: one line per card, left to right."""
+    view = grab_view()
+    current = state(view)
+    cards = card_texts(view, current)
+    if cards is None:
+        sys.exit(f"no card dialog on screen: {current}")
+    print(current)
+    print_cards(cards)
+
+
+def require(expected: str) -> Image.Image:
+    view = grab_view()
+    current = state(view)
+    if current != expected:
+        sys.exit(f"expected the {expected} dialog, screen is {current}")
+    return view
+
+
+def card_index(card: str, count: int) -> int:
+    if not card.isdigit() or not 1 <= int(card) <= count:
+        sys.exit(f"card must be 1-{count}, got {card!r}")
+    return int(card) - 1
+
+
+def cmd_pick(card: str) -> None:
+    """Investment environment / strategy: card 1-3, then confirm."""
+    require("choice")
+    card_index(card, 3)
+    d.run(f"tap card{card}; wait 0.6; tap confirm; wait 2")
+    settle_after()
+
+
+def cmd_expert(card: str) -> None:
+    """«Приглашение эксперта» (lucky token on the bench): one tap on card 1-5 adds that expert to the shop."""
+    require("expert")
+    x = parse.CARD_COLUMNS["expert"][card_index(card, 5)]
+    d.run(f"tap {x},{EXPERT_CARD_Y}; wait 2.5")
+    report()
+
+
+def cmd_supply(card: str) -> None:
+    """«Этап снабжения»: take package N (character + item) of the 4 or 5 shown and confirm."""
+    view = require("supply")
+    centers = parse.supply_centers(ocr.view_text(view))
+    x = centers[card_index(card, len(centers))]
+    d.run(f"tap {x:.0f},{SUPPLY_CARD_Y}; wait 0.6; tap supply_confirm; wait 2")
+    settle_after()
+
+
+def cmd_encounter(branch: str) -> None:
+    """«Узел встреч»: 1 = easy branch (left), 2 = hard branch (right)."""
+    require("encounter")
+    card_index(branch, 2)
+    d.run(f"tap encounter{branch}; wait 0.6; tap encounter_go; wait 2")
+    settle_after()
+
+
+def cmd_select(card: str | None = None, total: str | None = None) -> None:
+    """Bond dialogs with centred cards and «Выбрать» (Himeko: Nova companion, Festivities superstar).
+
+    No args keeps the current pick; N M picks card N of M; N alone counts the cards itself.
+    """
+    view = grab_view()
+    current = state(view)
+    if current not in SELECT_DIALOGS:
+        sys.exit(f"no selection dialog open: {current}")
+    if card:
+        count = int(total) if total else max(1, len(parse.find(ocr.view_text(view), "Подробнее")))
+        x = SELECT_CENTER_X + (card_index(card, count) + 1 - (count + 1) / 2) * SELECT_STEP_X
+        d.run(f"tap {x:.0f},{SELECT_CARD_Y}; wait 0.8")
+    d.run(f"tap {current}_pick; wait 1.5")
+    settle_after()
+
+
+def cmd_chest(card: str) -> None:
+    """In an open equipment chest take item 1-4 (`hsr chests` opens and picks automatically)."""
+    require("chest")
+    x = parse.CHEST_FIRST_X + card_index(card, parse.CHEST_CARDS) * parse.CHEST_STEP_X
+    d.run(f"tap {x:.0f},{CHEST_Y}; wait 1.5")
+    report()
+
+
+COMMANDS = {
+    "read": cmd_read, "pick": cmd_pick, "expert": cmd_expert, "supply": cmd_supply,
+    "encounter": cmd_encounter, "select": cmd_select, "chest": cmd_chest,
+}
