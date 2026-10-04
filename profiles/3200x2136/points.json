@@ -314,5 +314,13 @@
  "promo_first": [
   105.0,
   720.0
+ ],
+ "notfull_cancel": [
+  510.0,
+  587.0
+ ],
+ "notfull_confirm": [
+  890.0,
+  587.0
  ]
 }

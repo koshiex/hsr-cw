@@ -18,10 +18,12 @@ Currency Wars:
   hsr orbs                  open all crystal ore orbs on the board
   hsr read                  OCR the open choice / supply / encounter / chest cards, one line per card
   hsr pick N                choose card 1-3 on an investment screen and confirm
-  hsr supply N              «Этап снабжения»: take package 1-4 and confirm
+  hsr supply N              «Этап снабжения»: take package N (4 or 5 shown) and confirm
+  hsr expert N              «Приглашение эксперта»: add expert card 1-5 to the shop
   hsr encounter N           «Узел встреч»: 1 easy branch, 2 hard branch
   hsr select [N M]          bond dialog with «Выбрать» (companion, festivities superstar): keep pick or card N of M
-  hsr craft eA eB           drag item eA onto item eB (e1-e6, top to bottom) and confirm
+  hsr items                 name every item slot (e1-e6 right column, e7-e9 left column) via tooltip OCR
+  hsr craft eA eB           drag item eA onto item eB and confirm; run items first, slots shift after changes
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
   hsr chest N               in an open equipment chest dialog take item 1-4 (open it: hsr do "tap b9; wait 2")
   hsr chests [ITEM ...]     open every bench chest, take the first ITEM found (default: knife, star, skates, ...)

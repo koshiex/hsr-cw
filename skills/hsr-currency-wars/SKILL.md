@@ -26,19 +26,25 @@ so most turns need one command and one look. Fights are HSR auto-battle: never s
 | state | do |
 |---|---|
 | `menu`, `mode`, `difficulty`, `resume` | `hsr start` (also resumes a saved run) |
-| `choice` | read the 3 cards (`hsr shot`, or `./ocr` on it), `hsr pick N` |
-| `supply` | `hsr supply N` (1-4) |
-| `encounter` | `hsr encounter 1` (easy) or `2` (hard) |
-| `companion`, `festivities` | `hsr select` keeps pick; `hsr select N M` picks card N of M |
-| `chest` | `hsr chest N` (open it first: `hsr do "tap bK; wait 2"`) |
+| `choice` | `hsr read` (card texts), then `hsr pick N` |
+| `supply` | `hsr read`, then `hsr supply N` (4 or 5 cards) |
+| `encounter` | `hsr read`, then `hsr encounter 1` (easy) or `2` (hard) |
+| `expert` | `hsr read`, then `hsr expert N` (adds that expert to the shop) |
+| `companion`, `festivities` | `hsr select` keeps pick; `hsr select N M` picks card N of M (board commands auto-close it) |
+| `chest` | `hsr chest N`; `hsr chests` opens every bench chest by item preference |
+| `notfull` | deploy more units (or `HSR_FORCE=1 hsr fight`) |
 | `board`, `shop` | prepare (below), then `hsr fight` |
 | `stagemap`, `preview`, `invasion`, `result` | `hsr cont` |
 | `final` | `hsr finish` (rank-up, summary, back to menu) |
 | `unitpanel` | `hsr board` closes it |
 | `unknown` | `hsr shot`, read it, add a template for the new screen |
 
-Prepare a node: `hsr orbs` → `hsr shop` (prints gold and card names) → `hsr roll` or `hsr buy N` →
-`hsr sell`, `hsr xp`, `hsr place b5:o2 e1:f3`, `hsr craft e2 e1` → `hsr fight`.
+Prepare a node: `hsr orbs` → `hsr chests` → `hsr shop` (gold and card names) → `hsr roll` or `hsr buy N` →
+`hsr sell`, `hsr xp`, `hsr place b5:o2 e1:f3` → `hsr items` → `hsr craft eA eB` → `hsr board` (units/level/gold) → `hsr fight`.
+`hsr info SLOT` prints a unit's name, bonds and position via OCR.
+
+After the run: `hsr finish`, then `hsr claim` (mission jade) and `hsr promo` (promotion rewards); `hsr missions` lists open missions.
+Current progress and the to-do list: `STATUS.md`.
 
 `hsr roll MAX NAME...`: MAX is the number of rerolls (2 gold each), not gold. Each pass buys every card
 matching any NAME (no copy cap), then rerolls; it stops early when the next reroll would drop gold below
@@ -55,9 +61,13 @@ matching any NAME (no copy cap), then rerolls; it stops early when the next rero
 
 ## Pitfalls
 
-- Tapping a unit whose panel is already open opens the full character screen (close with `tap 1347,55`).
-- Some board orbs never open; `orbs` gives up after two taps on the same spot.
+- Close panels with Android BACK (`d.back()`), never with taps: with a panel open, b8/b9 land on «Подробнее»/«Продать».
+- Orbs ignore instant `input tap`; `orbs` uses 120 ms presses. Some grey orbs still never open.
+- Item slots reorder after every craft or unequip, and advanced items move to the end: run `hsr items` before each `craft`.
 - The craft ✓ follows the target item row; `craft` handles it, raw taps do not.
+- Off-field slots shift when a bond unit (Peppy) adds a 7th box; `oN` tokens adapt, raw coordinates do not.
+- `roll` names: use full names ("Химеко: Нова"); "Химеко" also buys the expert Himeko.
+- No strong carry 2★ by boss 1-9 means the boss 2-7 can be lost: level and spend earlier in that case.
 - Card-name OCR can reverse short words or mix Latin letters; `roll` matches fuzzily at 0.8. Check `bought:`.
 - `fight` exits after 40 s if the fight did not start: read `/tmp/claude-501/hsr/stuck.png`; usually an open panel or a new dialog. Handle it by the state table, then rerun `fight`.
 - Placement limit counts on-field + off-field; a drag past it fails silently.

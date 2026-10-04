@@ -12,8 +12,8 @@ import device as d
 import ocr
 
 BOARD_STATES = ("board", "shop")
-SETTLED_STATES = ("board", "shop", "choice", "supply", "encounter", "companion", "festivities", "chest", "stagemap", "preview",
-                  "invasion")
+SETTLED_STATES = ("board", "shop", "choice", "supply", "encounter", "companion", "festivities", "chest", "expert",
+                  "stagemap", "preview", "invasion", "notfull")
 FIGHT_TIMEOUT_S = 400
 FIGHT_START_RETRIES = 3
 FIGHT_START_TIMEOUT_S = 40
@@ -53,9 +53,11 @@ RESULT_GOLD_MIN_X = 1150
 RESULT_GOLD_MAX_Y = 80
 CARD_COLUMNS = {
     "choice": (292, 700, 1106),
+    "expert": (250, 495, 740, 985, 1230),
     "encounter": (433, 967),
     "chest": (430, 695, 958, 1222),
 }
+EXPERT_CARD_Y = 200
 SUPPLY_CENTER_X = 700
 SUPPLY_STEP_X = 270
 SUPPLY_CARD_Y = 450
@@ -65,6 +67,10 @@ CARD_TEXT_Y0 = 140
 CARD_TEXT_Y1 = 760
 CARD_HALF_WIDTH = 190
 CRAFT_OK_X = 1310
+ITEM_SLOT_MIN_STD = 28
+ITEM_TIP_MIN_X = 880  # the tooltip moves left when the item column has two rows
+ITEM_TIP_Y0 = 115
+ITEM_TIP_Y1 = 190
 CRAFT_OK_DY = 70
 ROLL_GOLD_FLOOR = 50
 MISSION_TABS = 7
@@ -107,6 +113,12 @@ def report(view: Image.Image | None = None, name: str = "s") -> str:
     return current
 
 
+def select_card_count() -> int:
+    """Cards in a bond selection dialog = number of «Подробнее» buttons under them."""
+    rows = ocr.view_text(d.to_view(d.grab()), "ocr_select")
+    return max(1, sum(1 for *_, t in rows if "Подробнее" in t))
+
+
 def close_layers() -> str:
     """Close unit panels and tooltips with BACK, one layer per press, and return the screen underneath.
 
@@ -117,6 +129,17 @@ def close_layers() -> str:
         if current in BANNER_STATES:
             # The invasion banner can drop in a second after the board appears.
             d.tap(CONTINUE_ACTIONS[current], 2)
+        elif current in SELECT_DIALOGS:
+            # Bond dialogs pop up a moment after a deploy. Keep the current pick; with no pick yet
+            # «Выбрать» is disabled, so take the first card.
+            d.tap(f"{current}_pick", 1.5)
+            if state(d.to_view(d.grab())) == current:
+                count = select_card_count()
+                print(f"{current} dialog: no pick yet, taking card 1 of {count}")
+                x = SELECT_CENTER_X + (1 - (count + 1) / 2) * SELECT_STEP_X
+                d.run(f"tap {x:.0f},{SELECT_CARD_Y}; wait 0.8; tap {current}_pick; wait 1.5")
+            else:
+                print(f"{current} dialog: kept the current pick")
         elif current in ("unitpanel", "unknown"):
             d.back()
         else:
@@ -167,9 +190,28 @@ def cmd_state() -> None:
     print(state(view), " ".join(f"{name}={score:.0f}" for score, name in d.match_templates(view)[:3]))
 
 
+def board_status(view: Image.Image) -> str:
+    """Deployed/limit counter, level and gold from the board, e.g. "units 4/5 | Ур. 5 0/16 | gold 51"."""
+    rows = ocr.view_text(view, "ocr_board")
+    counter = next((re.search(r"(\d+)/(\d+)", t) for x, y, w, h, t in rows
+                    if 600 < x < 800 and 190 < y < 270 and re.search(r"\d+/\d+", t)), None)
+    units = "?"
+    if counter:
+        placed, limit = counter.groups()
+        # The person icon left of the counter is read as an extra leading digit ("85/5").
+        if int(placed) > int(limit) and len(placed) > 1:
+            placed = placed[1:]
+        units = f"{placed}/{limit}"
+    level = " ".join(t for x, y, w, h, t in rows if x < 160 and 750 < y < 840)
+    gold = [t for x, y, w, h, t in rows if 1290 < x < 1370 and 770 < y < 815 and t.isdigit()]
+    return f"units {units} | {level or 'level ?'} | gold {gold[0] if gold else '?'}"
+
+
 def cmd_board() -> None:
     ensure_shop(False)
-    report()
+    view = d.to_view(d.grab())
+    print(board_status(view))
+    report(view)
 
 
 def print_shop(img: Image.Image) -> list[tuple[str, str]]:
@@ -338,6 +380,14 @@ def cmd_pick(card: str) -> None:
     settle_after()
 
 
+def cmd_expert(card: str) -> None:
+    """«Приглашение эксперта» (from a lucky token on the bench): one tap on card 1-5 adds that expert to the shop."""
+    if state(d.to_view(d.grab())) != "expert":
+        sys.exit("no expert dialog open: tap the token on the bench first")
+    d.run(f"tap {CARD_COLUMNS['expert'][int(card) - 1]},{EXPERT_CARD_Y}; wait 2.5")
+    report()
+
+
 def cmd_supply(card: str) -> None:
     """«Этап снабжения»: take package N (character + item) of the 4 or 5 shown and confirm."""
     centers = supply_centers(ocr.view_text(d.to_view(d.grab())))
@@ -406,6 +456,31 @@ def cmd_chests(*prefs: str) -> None:
     report()
 
 
+def item_slots(view: Image.Image) -> list[str]:
+    """Occupied item slots, top to bottom: e1-e6 in the right column, then e7-e9 in the left one."""
+    occupied = []
+    for name in [f"e{i}" for i in range(1, 10)]:
+        x, y = d.resolve(name, d.load_points())
+        if np.asarray(view.crop((x - 18, y - 18, x + 18, y + 18)), dtype=np.int16).std() > ITEM_SLOT_MIN_STD:
+            occupied.append(name)
+    return occupied
+
+
+def cmd_items() -> None:
+    """Name every item in the item column (tooltip OCR). Order changes after unequip or craft: rerun before crafting."""
+    ensure_shop(False)
+    for name in item_slots(d.to_view(d.grab())):
+        d.run(f"tap {name}; wait 1")
+        rows = ocr.view_text(d.to_view(d.grab()), "ocr_item")
+        title = [t for x, y, w, h, t in rows
+                 if x > ITEM_TIP_MIN_X and ITEM_TIP_Y0 < y < ITEM_TIP_Y1 and any(c.isalpha() for c in t)]
+        if not title:
+            break  # empty slot: the column is filled from the top, nothing below
+        print(f"{name}: {' / '.join(title[:2])}")
+        d.back(0.8)
+    close_layers()
+
+
 def cmd_craft(src: str, dst: str) -> None:
     """Drag item SRC onto item DST (e1-e6) and confirm the synthesis dialog."""
     ensure_shop(False)
@@ -463,6 +538,7 @@ def result_summary(view: Image.Image) -> str:
 def cmd_fight() -> None:
     """Start the fight (or attach to a running one), keep auto-battle on, wait for the result and continue."""
     if state(d.to_view(d.grab())) != "battle":
+        ensure_shop(False)
         d.tap("to_battle", 4)
     auto_taps, auto_off_seen = 0, 0
     start_retries = FIGHT_START_RETRIES
@@ -472,10 +548,17 @@ def cmd_fight() -> None:
     while time.monotonic() < deadline:
         view = d.to_view(d.grab())
         current = state(view)
-        # Ultimate cutscenes hide the pause icon, so any screen other than the board counts as "started".
-        started = started or current not in BOARD_STATES
+        # Ultimate cutscenes hide the pause icon, so an unknown screen counts as "started"; known dialogs do not.
+        started = started or current not in SETTLED_STATES
         if not started and time.monotonic() > start_deadline:
             sys.exit(f"fight did not start, screen: {current} {d.save_view(view, 'stuck')}")
+        if current == "notfull":
+            # «Вы не достигли лимита персонажей»: an empty slot is almost always a mistake.
+            if os.environ.get("HSR_FORCE"):
+                d.tap("notfull_confirm", 3)
+                continue
+            d.tap("notfull_cancel", 1.5)
+            sys.exit("board is not full: deploy more units, or rerun with HSR_FORCE=1")
         if current in BOARD_STATES and start_retries > 0:
             # The first tap is lost when it lands on the «Этап подготовки» banner animation.
             start_retries -= 1
@@ -637,6 +720,6 @@ def cmd_start() -> None:
 COMMANDS = {
     "state": cmd_state, "board": cmd_board, "shop": cmd_shop, "roll": cmd_roll, "buy": cmd_buy, "refresh": cmd_refresh,
     "xp": cmd_xp, "place": cmd_place, "sell": cmd_sell, "info": cmd_info, "orbs": cmd_orbs,
-    "read": cmd_read, "pick": cmd_pick, "supply": cmd_supply, "encounter": cmd_encounter,
-    "select": cmd_select, "chest": cmd_chest, "chests": cmd_chests, "craft": cmd_craft, "unequip": cmd_unequip, "cont": cmd_cont, "fight": cmd_fight, "finish": cmd_finish, "claim": cmd_claim, "promo": cmd_promo, "missions": cmd_missions, "start": cmd_start,
+    "read": cmd_read, "pick": cmd_pick, "expert": cmd_expert, "supply": cmd_supply, "encounter": cmd_encounter,
+    "select": cmd_select, "chest": cmd_chest, "chests": cmd_chests, "craft": cmd_craft, "items": cmd_items, "unequip": cmd_unequip, "cont": cmd_cont, "fight": cmd_fight, "finish": cmd_finish, "claim": cmd_claim, "promo": cmd_promo, "missions": cmd_missions, "start": cmd_start,
 }

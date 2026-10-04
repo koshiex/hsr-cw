@@ -14,7 +14,8 @@ SHOP_NAME_BOX = (168, 258, 150, 32)  # first card, view coordinates: x, y, w, h 
 SHOP_COST_BOX = (330, 258, 40, 32)
 WHITE_TEXT_MIN = 185
 ROW_PAD_PX = 24
-MATCH_CUTOFF = 0.8
+# 0.8 let "Искра" match "Искорка" (0.83); real OCR slips score higher once lookalikes are normalized.
+MATCH_CUTOFF = 0.88
 
 
 def white_text(crop: Image.Image) -> Image.Image:
@@ -74,6 +75,7 @@ def shop_cards(img: Image.Image) -> list[tuple[str, str]]:
 
 
 LATIN_LOOKALIKES = str.maketrans("aceopxyk", "асеорхук")
+GAMMA_LOOKALIKES = ("І", "ı", "l", "|", "I")
 GOLD_BOX = (1275, 770, 85, 45)
 
 
@@ -83,17 +85,23 @@ def gold(img: Image.Image) -> int | None:
 
 
 def normalize(text: str) -> str:
+    text = text.strip()
+    # Vision reads a leading "Г" as "І", "ı" or "l" ("І еоргина", "l епард").
+    if text[:1] in GAMMA_LOOKALIKES:
+        text = "г" + text[1:]
     text = text.lower().replace("ё", "е").translate(LATIN_LOOKALIKES)
     return "".join(ch for ch in text if ch.isalnum())
 
 
 def matches(card_name: str, wanted: list[str]) -> str | None:
-    """Fuzzy match; Vision sometimes returns a short Cyrillic word reversed, so try both directions."""
+    """Fuzzy match; Vision sometimes returns a short Cyrillic word scrambled ("нонаеф"), so anagrams count too."""
     got = normalize(card_name)
     if not got:
         return None
     for target in wanted:
         want = normalize(target)
+        if sorted(got) == sorted(want):
+            return target
         for candidate in (got, got[::-1]):
             if want in candidate or difflib.SequenceMatcher(None, candidate, want).ratio() >= MATCH_CUTOFF:
                 return target

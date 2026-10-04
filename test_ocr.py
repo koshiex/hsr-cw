@@ -23,6 +23,13 @@ class MatchesTest(unittest.TestCase):
     def test_partial_wanted_name_matches_long_card_name(self):
         self.assertEqual(ocr.matches("Дань Хэн: Пожиратель Луны", ["Пожиратель Луны"]), "Пожиратель Луны")
 
+    def test_spark_does_not_match_sparkle(self):
+        self.assertIsNone(ocr.matches("Искра", ["Искорка"]))
+
+    def test_misread_leading_ge_matches(self):
+        self.assertEqual(ocr.matches("І еоргина", ["Георгина"]), "Георгина")
+        self.assertEqual(ocr.matches("l епард", ["Гепард"]), "Гепард")
+
     def test_empty_slot_never_matches(self):
         self.assertIsNone(ocr.matches("", ["Химеко: Нова"]))
 
