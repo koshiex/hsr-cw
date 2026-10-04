@@ -1,60 +1,58 @@
 ---
 name: hsr-currency-wars
-description: Use when asked to play, continue or automate Honkai: Star Rail «Валютные войны» (Currency Wars, 货币战争) on an Android phone or tablet connected over adb, or to extend the hsr adb CLI for that mode.
+description: Use when asked to play, continue or automate Honkai: Star Rail «Валютные войны» (Currency Wars, 货币战争) on an Android phone or tablet connected over adb (USB or Wi-Fi), or to extend the hsr adb CLI for that mode.
 ---
 
 # HSR Currency Wars over adb
 
 ## Overview
 
-You play through screenshots and taps. The `hsr` CLI does the device work:
-fast screenshots, batched taps and drags, named screen points per resolution.
-You decide at the planning screens. Fights are standard HSR turn-based combat on auto.
+You decide; the `hsr` CLI acts. Every screen-changing command prints `<state> <screenshot>`,
+so most turns need one command and one look. Fights are HSR auto-battle: never script combat.
 
-CLI: `~/git/hsr-cw/hsr` (run `hsr` without arguments for help).
-Rules: `references/rules.md`. Strategy: `references/meta.md`. Screen map: `references/screens.md`.
+- CLI: `~/git/hsr-cw/hsr` (no args = full help). Code: `device.py` (adb, points, templates), `cw.py` (mode commands), `ocr.py` + `ocr.swift` (macOS Vision OCR).
+- Rules: `references/rules.md`. Strategy and meta: `references/meta.md`. Read meta before the first decision.
 
 ## Setup
 
-1. Run every `hsr` and `adb` command with the sandbox disabled. adb needs a socket on
-   localhost:5037; inside the sandbox it fails with
-   `could not install *smartsocket* listener: Operation not permitted`.
-2. `hsr doctor` — device, resolution, profile file, game in foreground.
-3. Screenshots go to `/tmp/claude-501/hsr/<name>.png`, 1400 px wide. Read them with the Read tool.
-   Do not rely on `$TMPDIR`: it differs between sandboxed and unsandboxed shells.
-4. Ask the user to enable Do Not Disturb: notification banners cover the top bar.
+1. Run every `hsr`/`adb` command with the sandbox disabled: adb needs localhost:5037 (`could not install *smartsocket* listener: Operation not permitted`).
+2. Wi-Fi: `hsr wifi IP:PORT CODE` with the pairing address and code from «Отладка по Wi-Fi → Сопряжение с помощью кода». Mac and device must share a subnet; VPN can hijack the route.
+3. `hsr doctor`: device, resolution profile, game in foreground. New resolution = new `profiles/<WxH>/`: re-save points and templates.
+4. If `./ocr` is missing: `swiftc -O ocr.swift -o ocr`.
+5. Ask the user to enable Do Not Disturb: banners cover the top bar and break templates.
 
-## Loop
+## Loop: act by state
 
-1. `hsr shot` and read the screen.
-2. Decide, then send the whole turn as one batch:
-   `hsr do "tap shop; wait 0.8; tap shop2; wait 0.6; tap shop; wait 1; drag b5 f2 700; wait 1; shot s"`.
-3. Read the final shot and verify the result before the next batch.
-4. Fight: `tap to_battle`, then tap `battle_auto` if the auto icon is not gold.
-   Poll with `hsr do "wait 25; shot s"` until «Испытание завершено», then `tap result_continue`.
-   Do not script fights further: auto-battle is the agreed approach.
-
-## Quick reference (3200x2136 profile, view coordinates)
-
-| Point | What |
+| state | do |
 |---|---|
-| `shop` | open or close the shop («Магазин» / «Скрыть») |
-| `shop1`..`shop5` | shop cards (top row, shop open) |
-| `refresh`, `buy_xp` | reroll shop, buy XP («Покупка опыта») |
-| `b1`..`b9` | bench (bottom row) |
-| `f1`..`f4` | «На поле» slots, shop closed |
-| `o1`..`o6` | «Вне поля» slots, shop closed |
-| `to_battle` | «К сражению» |
-| `battle_auto`, `battle_speed` | in-fight auto and speed toggles |
-| `result_continue` | «Продолжить испытание» |
-| `card1`..`card3`, `strat1`..`strat3`, `confirm` | start investment and strategy choices |
+| `menu`, `mode`, `difficulty`, `resume` | `hsr start` (also resumes a saved run) |
+| `choice` | read the 3 cards (`hsr shot`, or `./ocr` on it), `hsr pick N` |
+| `supply` | `hsr supply N` (1-4) |
+| `encounter` | `hsr encounter 1` (easy) or `2` (hard) |
+| `companion`, `festivities` | `hsr select` keeps pick; `hsr select N M` picks card N of M |
+| `chest` | `hsr chest N` (open it first: `hsr do "tap bK; wait 2"`) |
+| `board`, `shop` | prepare (below), then `hsr fight` |
+| `stagemap`, `preview`, `invasion`, `result` | `hsr cont` |
+| `final` | `hsr finish` (rank-up, summary, back to menu) |
+| `unitpanel` | `hsr board` closes it |
+| `unknown` | `hsr shot`, read it, add a template for the new screen |
 
-`hsr points` lists all points. Save new ones with `hsr point NAME X Y`.
+Prepare a node: `hsr orbs` → `hsr shop` (prints gold and card names) → `hsr roll MAX NAME...` or `hsr buy N` →
+`hsr sell`, `hsr xp`, `hsr place b5:o2 e1:f3`, `hsr craft e2 e1` → `hsr fight`.
 
-## Common mistakes
+## Decisions that worked (A2, Zero-Sum Game, 4.6)
 
-- Taps during transitions are lost. After any screen change take a new shot before acting.
-- Board slot positions shift while the shop is open. Drag with the shop closed.
-- The deploy counter («4/4») covers «На поле» and «Вне поля» together. A drag beyond the limit fails silently.
-- Drag onto an occupied slot swaps the units.
-- A card with a green circle in the shop progresses a bond you already have (не подтверждено).
+- Carry: Himeko: Nova 3★ with Firestorm Surge + 2 High-frequency Chainsaw; 4 Express Cohort + 4 Skill Points; Cerydra, Sparkle, Jade off-field. Won all 15 nodes at 100 HP.
+- Planes 1-2: hold 50 gold for max interest (`roll` stops at `HSR_FLOOR`, default 50). Plane 3: spend down (`HSR_FLOOR=0`).
+- Level when a bond threshold or the carry needs a slot, not by default.
+- Easy encounters keep the streak; hard ones are not worth it in plane 3.
+- Supply: take a carry copy or the item that completes the carry's build.
+
+## Pitfalls
+
+- Tapping a unit whose panel is already open opens the full character screen (close with `tap 1347,55`).
+- Some board orbs never open; `orbs` gives up after two taps on the same spot.
+- The craft ✓ follows the target item row; `craft` handles it, raw taps do not.
+- Card-name OCR can reverse short words or mix Latin letters; `roll` matches fuzzily at 0.8. Check `bought:`.
+- `fight` exits after 40 s if the fight did not start: read the `stuck` screenshot.
+- Placement limit counts on-field + off-field; a drag past it fails silently.

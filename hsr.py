@@ -7,7 +7,8 @@ Every command that changes the screen prints "<state> <screenshot path>".
 Currency Wars:
   hsr start                 menu -> first decision of a Standard run, or resume a saved run
   hsr state                 detect the current screen
-  hsr board | shop          close / open the shop and screenshot
+  hsr board | shop          close / open the shop and screenshot; shop also prints gold and card names (OCR)
+  hsr roll MAX NAME ...     buy cards matching NAMES, reroll up to MAX times; stops below HSR_FLOOR gold (50)
   hsr buy N [N ...]         buy shop cards 1-5 (opens the shop)
   hsr refresh [TIMES]       reroll the shop
   hsr xp [TIMES]            buy XP
@@ -18,10 +19,13 @@ Currency Wars:
   hsr pick N                choose card 1-3 on an investment screen and confirm
   hsr supply N              «Этап снабжения»: take package 1-4 and confirm
   hsr encounter N           «Узел встреч»: 1 easy branch, 2 hard branch
-  hsr companion [N M]       Himeko: Nova «Выбрать компаньона»: keep current pick, or pick card N of M
+  hsr select [N M]          bond dialog with «Выбрать» (companion, festivities superstar): keep pick or card N of M
   hsr craft eA eB           drag item eA onto item eB (e1-e6, top to bottom) and confirm
+  hsr unequip SLOT ...      return all items of the units to the item column (wrench)
+  hsr chest N               in an open equipment chest dialog take item 1-4 (open it: hsr do "tap b9; wait 2")
   hsr cont                  continue past result, stage map, opponent preview or invasion banner
   hsr fight                 start the fight on auto, wait for the result, continue
+  hsr finish                after the final boss: through rank-up and summary back to the menu
 
 Device:
   hsr doctor                check adb, device, resolution and foreground app
