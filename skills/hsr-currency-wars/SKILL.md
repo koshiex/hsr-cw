@@ -67,6 +67,7 @@ matching any NAME (no copy cap), then rerolls; it stops early when the next rero
 - The craft ✓ follows the target item row; `craft` handles it, raw taps do not.
 - Off-field slots shift when a bond unit (Peppy) adds a 7th box; `oN` tokens adapt, raw coordinates do not.
 - `roll` names: use full names ("Химеко: Нова"); "Химеко" also buys the expert Himeko.
+- Free the bench before `roll`: with 9 units on the bench the shop dims and OCR reads no names.
 - No strong carry 2★ by boss 1-9 means the boss 2-7 can be lost: level and spend earlier in that case.
 - Card-name OCR can reverse short words or mix Latin letters; `roll` matches fuzzily at 0.8. Check `bought:`.
 - `fight` exits after 40 s if the fight did not start: read `/tmp/claude-501/hsr/stuck.png`; usually an open panel or a new dialog. Handle it by the state table, then rerun `fight`.

@@ -73,6 +73,8 @@ ITEM_TIP_Y0 = 115
 ITEM_TIP_Y1 = 190
 CRAFT_OK_DY = 70
 ROLL_GOLD_FLOOR = 50
+ROLL_BLIND_SLOTS = 3
+ROLL_BLIND_LIMIT = 2
 MISSION_TABS = 7
 MISSION_TAB_X = 200
 MISSION_TAB_Y0 = 150
@@ -235,9 +237,15 @@ def cmd_roll(max_refreshes: str, *names: str) -> None:
     floor = int(os.environ.get("HSR_FLOOR", ROLL_GOLD_FLOOR))
     ensure_shop(True)
     bought: list[str] = []
+    blind_rolls = 0
     for roll in range(int(max_refreshes) + 1):
         img = d.grab()
         cards = print_shop(img)
+        # With a full bench the cards are dimmed and their names stop reading; rerolling then wastes gold.
+        blind_rolls = blind_rolls + 1 if sum(1 for name, _ in cards if not name) >= ROLL_BLIND_SLOTS else 0
+        if blind_rolls >= ROLL_BLIND_LIMIT:
+            print("shop names unreadable twice in a row (bench full?): sell or deploy units, then roll again")
+            break
         hits = [i for i, (name, _) in enumerate(cards, 1) if ocr.matches(name, list(names))]
         if hits:
             d.run("; ".join(f"tap shop{i}; wait 0.7" for i in hits))
