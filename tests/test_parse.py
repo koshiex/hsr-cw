@@ -45,7 +45,7 @@ class BoardStatusTest(unittest.TestCase):
 
     def test_level_never_reads_the_xp_numerator(self):
         status = parse.board_status([row(52, 760, "Ур. 2/36")])  # the big level digit was lost
-        self.assertEqual((status.level, status.xp), (None, "2/36"))
+        self.assertEqual((status.level, status.xp), (6, "2/36"))  # inferred from XP to next level, not "2"
 
     def test_top_bar(self):
         rows = [row(350, 52, "2-5"), row(758, 73, "Встреча", 52, 16), row(1001, 50, "100"), row(106, 59, "30 +"),

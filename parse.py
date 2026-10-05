@@ -17,6 +17,7 @@ CARD_HALF_WIDTH = 190
 CARD_MIN_X = {"expert": 150}
 CARD_MAX_Y = {"expert": 360}
 MAX_UNITS = 13  # level 10 plus Wealth Gems
+XP_TO_NEXT = {4: 3, 6: 4, 16: 5, 36: 6, 48: 7, 60: 8, 72: 9}  # XP needed for the next level -> current level (A3-A4)
 NODE_TYPES = ("Битва", "Встреча", "Босс", "Награды", "Снабжение", "Стратегия")
 SELECT_TEXT_Y0, SELECT_TEXT_Y1, SELECT_HALF_WIDTH = 300, 400, 105
 LOOT_Y0, LOOT_Y1 = 380, 700  # one or two rows of rewards between the title and «Нажмите, чтобы закрыть»
@@ -124,8 +125,11 @@ def board_status(rows: list[Row]) -> BoardStatus:
     node = next((m.group(1) for r in rows if in_box(r, 300, 35, 460, 85) for m in [re.search(r"(\d-\d)", r[4])] if m),
                 None)
     node_type = next((r[4] for r in rows if in_box(r, 440, 62, 980, 90) and r[4] in NODE_TYPES), None)
-    return BoardStatus(placed, limit, int(level_match.group(1)) if level_match else None,
-                       xp_match.group(1) if xp_match else None, gold, node, node_type, hp, interest, difficulty)
+    xp = xp_match.group(1) if xp_match else None
+    level = int(level_match.group(1)) if level_match else None
+    if level is None and xp:
+        level = XP_TO_NEXT.get(int(xp.split("/")[1]))  # the big level digit is often missed by OCR
+    return BoardStatus(placed, limit, level, xp, gold, node, node_type, hp, interest, difficulty)
 
 
 def first_int(texts) -> int | None:
@@ -154,7 +158,11 @@ def bond_rows(rows: list[Row]) -> list[BondRow]:
         numbers = re.sub(r"[^\d/]", "", text)
         if re.fullmatch(r"\d+(/\d+)+/?", numbers or "-") and not any(c.isalpha() for c in text):
             # OCR sometimes misses the name line: keep the thresholds under an unknown name
-            bonds.append(BondRow(" ".join(name_parts) or "?", clean_thresholds(numbers), (x, y, w, h)))
+            name = " ".join(name_parts)
+            if name in UNIQUE_BONDS:  # unique bonds have no thresholds: these belong to the next, unread name
+                bonds.append(BondRow(name, "", (0, 0, 0, 0)))
+                name = ""
+            bonds.append(BondRow(name or "?", clean_thresholds(numbers), (x, y, w, h)))
             name_parts = []
         elif any(c.isalpha() for c in text):
             if name_parts and last_name_y is not None and y - last_name_y > BOND_NAME_GAP:

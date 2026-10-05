@@ -22,6 +22,7 @@ ROLL_BLIND_SLOTS = 3
 ROLL_BLIND_LIMIT = 2
 GOLD_READ_RETRIES = 3
 LEVEL_MAX_BUYS = 30
+STATUS_RETRIES = 3
 ORB_REGION = (930, 240, 1210, 430)
 ORB_STEP = 4
 ORB_MIN_CELLS = 6
@@ -318,6 +319,12 @@ def cmd_level(target: str) -> None:
     current = status()
     buys = 0
     for _ in range(LEVEL_MAX_BUYS):
+        for _ in range(STATUS_RETRIES):  # a level-up animation hides the level digit for a moment
+            if current.level is not None and current.gold is not None:
+                break
+            time.sleep(1)
+            d.invalidate()
+            current = status()
         if current.level is None or current.gold is None:
             sys.exit(f"could not read level/gold after {buys} XP purchases: {current}")
         if current.level >= goal:
@@ -502,14 +509,21 @@ def tooltip_opened(before: Image.Image, after: Image.Image) -> bool:
 
 
 def list_items() -> list[tuple[str, str]]:
+    """Tap every item slot e1-e9 and read its tooltip. Frame detection misses some icons (advanced items with
+    a "0" counter), so every slot is tried; two empty slots in a row end the scan."""
     ensure_shop(False)
     found = []
-    for name in item_slots(grab_view()):
+    empty_streak = 0
+    for name in [f"e{i}" for i in range(1, 10)]:
         before = grab_view()
         d.run(f"tap {name}; wait 1")
         after = grab_view()
         if not tooltip_opened(before, after):
-            break  # nothing opened: no BACK on the bare board (it would open a menu)
+            empty_streak += 1  # nothing opened: no BACK on the bare board (it would open a menu)
+            if empty_streak >= 2:
+                break
+            continue
+        empty_streak = 0
         title = parse.item_title(ocr.view_text(after, "ocr_item"))
         found.append((name, " / ".join(title[:2]) or "? (tooltip not read)"))
         d.back(0.8)

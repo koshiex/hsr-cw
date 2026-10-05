@@ -18,6 +18,8 @@ FIGHT_START_RETRIES = 3
 FIGHT_START_TIMEOUT_S = 40
 FIGHT_ATTACH_WAIT_S = 10
 AUTO_MAX_TAPS = 4
+START_UNKNOWN_BACK_S = 6
+LOOK_SETTLE_S = 8
 UNKNOWN_TEXT_LINES = 12
 NEXT_STEP = {
     "menu": "hsr start", "mode": "hsr start", "difficulty": "hsr start", "resume": "hsr start",
@@ -65,7 +67,11 @@ def describe(current: str, view: Image.Image) -> list[str]:
 
 
 def look(view: Image.Image | None = None) -> str:
+    live = view is None
     view = view or grab_view()
+    if live and state(view) == "unknown" and wait_known(LOOK_SETTLE_S) != "unknown":
+        d.invalidate()  # the cached frame is the unknown one: take a new, settled frame
+        view = grab_view()  # transitions (shop sliding in, banners) read as unknown for a moment
     current = report(view)
     for line in describe(current, view):
         print(line)
@@ -190,8 +196,11 @@ def cmd_start() -> None:
     Opponent previews and banners are printed before they are passed: they carry the run's affixes.
     """
     actions = {"menu": "menu_launch", "mode": "mode_standard_go", "difficulty": "difficulty_start",
-               "resume": "resume_continue", "preview": "preview_next", "stagemap": "tap_continue"}
+               "resume": "resume_continue", "preview": "preview_next", "stagemap": "tap_continue",
+               "loot": "loot_close"}
+    back_screens = ("missions", "promo", "databank", "bondlink", "guide")
     deadline = time.monotonic() + 120
+    unknown_since = None
     while time.monotonic() < deadline:
         view = grab_view(fresh=True)
         current = state(view)
@@ -200,8 +209,12 @@ def cmd_start() -> None:
             return
         if current in ("preview", "stagemap"):
             print_banner(current)
+        unknown_since = (unknown_since or time.monotonic()) if current == "unknown" else None
         if current in actions:
             d.tap(actions[current], 2.5)
+        elif current in back_screens or (unknown_since and time.monotonic() - unknown_since > START_UNKNOWN_BACK_S):
+            d.back(1.5)  # menu sub-screens and popups (rules, tooltips) close with BACK outside a run
+            unknown_since = None
         else:
             time.sleep(2)
     sys.exit(f"start timeout: {d.save_view(grab_view(), 'stuck')}")

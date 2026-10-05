@@ -20,6 +20,9 @@ QUEST_ICON_DX = 190  # jade icon relative to the quest text start
 QUEST_DONE_MAX_SAT = 34  # done icons ~27, open ~41-46
 QUEST_MAX_PAGES = 8
 QUEST_SCROLL_FROM, QUEST_SCROLL_TO = "1000,560", "400,560"  # 600 px: every card is fully visible on some page
+QUEST_BADGE_BOX = (205, -15, 35, 35)  # red «!» on the jade icon, relative to the quest text start
+QUEST_BADGE_MIN_RED = 0.1  # badge ~0.22, plain icons 0
+QUEST_MAX_CLAIMS = 6
 LOOT_WAIT_S = 6
 
 
@@ -131,14 +134,43 @@ def quest_done(view, quest: parse.BondQuest) -> bool:
     return float((a.max(axis=2) - a.min(axis=2)).mean()) < QUEST_DONE_MAX_SAT
 
 
+def quest_claimable(view, quest: parse.BondQuest) -> bool:
+    """A finished, unclaimed quest has a red «!» badge on its jade icon (fully visible icons only)."""
+    dx, dy, w, h = QUEST_BADGE_BOX
+    if quest.x + dx + w > d.VIEW_W:
+        return False
+    a = np.asarray(view.crop((quest.x + dx, quest.y + dy, quest.x + dx + w, quest.y + dy + h)), dtype=np.int16)
+    red = (a[..., 0] > 190) & (a[..., 1] < 90) & (a[..., 2] < 90)
+    return float(red.mean()) > QUEST_BADGE_MIN_RED
+
+
+def claim_ready_quests() -> list[parse.BondQuest]:
+    """Claim the visible finished quests (one tap claims a whole card); return the quests left on the page."""
+    for _ in range(QUEST_MAX_CLAIMS):
+        view = grab_view()
+        quests = parse.bond_quests(ocr.view_text(view, "ocr_quests"))
+        ready = [q for q in quests if quest_claimable(view, q)]
+        if not ready:
+            return quests
+        quest = ready[0]
+        d.run(f"tap {quest.x + QUEST_ICON_DX + 25},{quest.y + 20}; wait 1")
+        loot = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S)
+        if loot is None:
+            sys.exit(f"bond quest reward did not open: {d.save_view(grab_view(), 'stuck')}")
+        print(f"claimed {quest.bond}: {parse.loot_text(ocr.view_text(loot, 'ocr_loot'))}")
+        d.tap("loot_close", 1.5)
+    return parse.bond_quests(ocr.view_text(grab_view(), "ocr_quests"))
+
+
 def scan_bond_tab() -> dict[tuple[str, int, bool], bool]:
-    """Scroll one «Соединение связи» tab to the end; (bond, level, A5) -> done."""
+    """Scroll one «Соединение связи» tab to the end, claiming finished quests; (bond, level, A5) -> done."""
     found: dict[tuple[str, int, bool], bool] = {}
     stale = 0
     for _ in range(QUEST_MAX_PAGES):
+        quests = claim_ready_quests()
         view = grab_view()
         new = 0
-        for quest in parse.bond_quests(ocr.view_text(view, "ocr_quests")):
+        for quest in quests:
             key = (quest.bond, quest.level, quest.purple_gold)
             if key not in found:
                 new += 1
@@ -151,11 +183,11 @@ def scan_bond_tab() -> dict[tuple[str, int, bool], bool]:
 
 
 def cmd_bondquests(*flags: str) -> None:
-    """«Соединение связи» (20 jade each): open bond-threshold quests of both tabs. --all shows done and A5+ too."""
+    """«Соединение связи» (20 jade each): claim finished quests, list open ones of both tabs.
+    --all shows done and A5+ too."""
     show_all = "--all" in flags
     to_menu()
     d.tap("menu_bondlink", 2.5)
-    total = [r[4] for r in ocr.view_text(grab_view(), "ocr_quests") if re.search(r"\d+\s*/\s*\d{3,}", r[4])]
     for tab, point in (("faction", "bondlink_faction"), ("path", "bondlink_path")):
         d.tap(point, 2)
         quests = scan_bond_tab()
@@ -163,6 +195,7 @@ def cmd_bondquests(*flags: str) -> None:
         for (bond, level, a5), done in sorted(quests.items()):
             if show_all or not (done or a5):
                 print(f"  {'[x]' if done else '[ ]'} {bond}-{level}{' (A5+)' if a5 else ''}")
+    total = [r[4] for r in ocr.view_text(grab_view(), "ocr_quests") if re.search(r"\d+\s*/\s*\d{3,}", r[4])]
     print(f"jade from bond quests: {total[0] if total else '?'}")
     to_menu()
 

@@ -75,19 +75,32 @@ def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
 
 
 _frame: dict[str, Image.Image] = {}
+_last_input = [0.0]
 
 
 def invalidate() -> None:
     """Any input makes the cached frame stale."""
     _frame.clear()
+    _last_input[0] = time.time()
 
 
 def grab(fresh: bool = False) -> Image.Image:
-    """Full-resolution screenshot (gzipped on the device). A frame taken after the last input is reused:
-    over Wi-Fi one screenshot costs ~6 s, and a command used to take 3-5 of them without touching anything.
-    Polling loops pass fresh=True."""
+    """Current screen. A frame taken after the last input is reused (polling loops pass fresh=True).
+
+    With `hsr stream start` running, frames come from the live h264 stream (~0.5 s); otherwise from
+    screencap, gzipped on the device (~1.5 s over USB, ~6 s over Wi-Fi). Stream frames are smaller than
+    the device: every caller scales by img.width / VIEW_W, and input scaling uses the recorded device size.
+    """
     if not fresh and "img" in _frame:
         return _frame["img"]
+    if not os.environ.get("HSR_NO_STREAM"):
+        import stream  # optional fast path; imported lazily to keep device.py standalone
+        live = stream.latest(after=_last_input[0] + stream.SETTLE_AFTER_INPUT_S)
+        if live is not None and not fresh:
+            live = stream.settled(live)  # frames are cheap: wait out slide-in animations (shop, panels)
+            _frame["img"] = live  # only settled frames are reused; polling frames may be mid-animation
+        if live is not None:
+            return live
     raw = adb("exec-out", "screencap | gzip -1")
     try:
         data = gzip.decompress(raw)

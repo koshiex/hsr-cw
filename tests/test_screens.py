@@ -5,10 +5,12 @@ from PIL import Image
 
 from tests.fixtures_env import FIXTURES, fixture
 import board
+import parse
+import rewards
 import screen
 
 EXPECTED_STATES = {
-    "battle": "battle", "battle_cutscene": "battle", "board6": "board", "board7": "board", "chest": "chest",
+    "battle": "battle", "battle_cutscene": "battle", "board6": "board", "bondlink": "bondlink", "board7": "board", "chest": "chest",
     "choice": "choice", "companion": "companion", "databank": "databank", "difficulty": "difficulty",
     "encounter": "encounter", "expert": "expert", "final": "final", "invasion": "invasion", "loot": "loot",
     "menu": "menu", "missions": "missions", "notfull": "notfull", "promo": "promo", "rankprogress": "rankprogress",
@@ -75,6 +77,18 @@ class BoardGeometryTest(unittest.TestCase):
 
     def test_orbs_found_on_a_fresh_board(self):
         self.assertGreater(len(board.find_orbs(fixture("shop"))), 0)
+
+
+class BondQuestTest(unittest.TestCase):
+    def test_badge_marks_only_finished_unclaimed_quests(self):
+        view = fixture("bondlink")
+        quests = {  # quest text starts read by OCR from this screenshot
+            ("Сяньчжоу", 5): (83, 475), ("Сяньчжоу", 7): (81, 551), ("Охота на волков", 5): (459, 476),
+            ("Полубоги ночи", 7): (838, 551), ("Полубоги дня", 6): (1218, 551),
+        }
+        ready = [key for key, (x, y) in quests.items()
+                 if rewards.quest_claimable(view, parse.BondQuest(key[0], key[1], False, x, y))]
+        self.assertEqual(ready, [("Сяньчжоу", 5), ("Сяньчжоу", 7)])
 
 
 if __name__ == "__main__":

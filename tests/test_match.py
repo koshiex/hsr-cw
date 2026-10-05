@@ -9,6 +9,10 @@ class MatchesTest(unittest.TestCase):
         for wanted in (":", " ", "★", "-"):
             self.assertIsNone(ocr.matches("Фуга", [wanted]), wanted)
 
+    def test_partial_name_inside_misread_card_name(self):
+        self.assertEqual(ocr.matches("Дань Хэн: Пожирагель луны", ["Пожиратель Луны"]), "Пожиратель Луны")
+        self.assertIsNone(ocr.matches("Дань Хэн: Освободитель Пус...", ["Пожиратель Луны"]))
+
     def test_exact_name_matches(self):
         self.assertEqual(ocr.matches("Керидра", ["Керидра"]), "Керидра")
 

@@ -52,6 +52,7 @@ Rewards:
   hsr bondquests [--all]    «Соединение связи»: open bond-threshold quests (20 jade each, final board counts)
 
 Screen and device:
+  hsr stream start|stop|status       live h264 frames instead of screencap (Wi-Fi: ~0.5 s instead of ~6 s)
   hsr text [X Y W H] [--png FILE]   OCR text boxes of the screen (or a saved screenshot), optional region
   hsr find TEXT [--png FILE]        centres of text boxes containing TEXT
   hsr tap-text TEXT [N]             tap the N-th box containing TEXT (default 1), then look
@@ -85,6 +86,7 @@ import ocr
 import parse
 import rewards
 import screen
+import stream
 
 MDNS_WAIT_S = 3
 
@@ -212,7 +214,7 @@ DEVICE_COMMANDS = {
     "do": d.run, "point": cmd_point, "points": cmd_points, "template": cmd_template,
     "text": cmd_text, "find": cmd_find, "tap-text": cmd_tap_text, "back": cmd_back,
 }
-COMMANDS = {**flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **DEVICE_COMMANDS}
+COMMANDS = {**stream.COMMANDS, **flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **DEVICE_COMMANDS}
 
 
 def usage(name: str) -> str:

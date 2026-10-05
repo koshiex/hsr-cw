@@ -14,15 +14,17 @@ SHOP_CARD_STEP = 245
 SHOP_NAME_BOX = (168, 258, 150, 32)  # first card, view coordinates: x, y, w, h (name only, cost excluded)
 SHOP_COST_BOX = (330, 258, 40, 32)
 WHITE_TEXT_MIN = 185
+OCR_TARGET_K = 3200 / 1400  # crop scale that worked with full-resolution screencaps
 ROW_PAD_PX = 24
 # 0.8 let "Искра" match "Искорка" (0.83); real OCR slips score higher once lookalikes are normalized.
 MATCH_CUTOFF = 0.88
+PARTIAL_MIN_LEN = 6  # short names ("Искра") must not match inside longer ones ("Искорка")
 
 
-def white_text(crop: Image.Image) -> Image.Image:
+def white_text(crop: Image.Image, ink_min: int = WHITE_TEXT_MIN) -> Image.Image:
     """Card names are white on a coloured bar: keep near-white pixels as black ink on white paper."""
     a = np.asarray(crop.convert("RGB"), dtype=np.int16)
-    ink = a.min(axis=2) > WHITE_TEXT_MIN
+    ink = a.min(axis=2) > ink_min
     return Image.fromarray(np.where(ink, 0, 255).astype(np.uint8))
 
 
@@ -54,10 +56,18 @@ def view_text(view: Image.Image, name: str = "ocr_view") -> list[tuple[int, int,
     return boxes(path)
 
 
-def read_rows(img: Image.Image, boxes: list[tuple[float, float, float, float]], name: str) -> list[str]:
+def read_rows(img: Image.Image, boxes: list[tuple[float, float, float, float]], name: str,
+              ink_min: int = WHITE_TEXT_MIN) -> list[str]:
     """OCR several view-space boxes of a full-resolution screenshot in one Vision call."""
     k = img.width / d.VIEW_W
-    crops = [white_text(img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))) for x, y, w, h in boxes]
+    # Stream frames are half the device size: upscale small crops so Vision sees ~device-size glyphs.
+    up = max(1.0, OCR_TARGET_K / k)
+    crops = []
+    for x, y, w, h in boxes:
+        crop = img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))
+        if up > 1:
+            crop = crop.resize((round(crop.width * up), round(crop.height * up)), Image.LANCZOS)
+        crops.append(white_text(crop, ink_min))
     row_h = max(c.height for c in crops) + ROW_PAD_PX
     sheet = Image.new("L", (max(c.width for c in crops) + 2 * ROW_PAD_PX, row_h * len(crops)), 255)
     for i, crop in enumerate(crops):
@@ -114,14 +124,18 @@ def shop_cards(img: Image.Image) -> list[tuple[str, str]]:
     return list(zip(names, costs))
 
 
-LATIN_LOOKALIKES = str.maketrans("aceopxyk", "асеорхук")
+LATIN_LOOKALIKES = str.maketrans("aceopxykhmtb", "асеорхукнмтв")  # after lower(): Latin H, M, T, B too
 GAMMA_LOOKALIKES = ("І", "ı", "l", "|", "I")
 GOLD_BOX = (1275, 770, 85, 45)
+GOLD_INK_MINS = (WHITE_TEXT_MIN, 140)  # the counter is light grey: compressed stream frames can dim it
 
 
 def gold(img: Image.Image) -> int | None:
-    digits = "".join(ch for ch in read_rows(img, [GOLD_BOX], "ocr_gold")[0] if ch.isdigit())
-    return int(digits) if digits else None
+    for ink_min in GOLD_INK_MINS:
+        digits = "".join(ch for ch in read_rows(img, [GOLD_BOX], "ocr_gold", ink_min)[0] if ch.isdigit())
+        if digits:
+            return int(digits)
+    return None
 
 
 def normalize(text: str) -> str:
@@ -146,5 +160,10 @@ def matches(card_name: str, wanted: list[str]) -> str | None:
             return target
         for candidate in (got, got[::-1]):
             if want in candidate or difflib.SequenceMatcher(None, candidate, want).ratio() >= MATCH_CUTOFF:
+                return target
+            # A partial name ("Пожиратель Луны") inside a longer, misread card name ("Пожирагель луны")
+            windows = (candidate[i:i + len(want)] for i in range(len(candidate) - len(want) + 1))
+            if len(want) >= PARTIAL_MIN_LEN and any(
+                    difflib.SequenceMatcher(None, window, want).ratio() >= MATCH_CUTOFF for window in windows):
                 return target
     return None

@@ -23,6 +23,8 @@ You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next 
 1. Run every `hsr`/`adb` command with the sandbox disabled (Bash tool `dangerouslyDisableSandbox: true`): adb needs localhost:5037, and Vision OCR cannot load its model inside the sandbox (`ocr failed`).
 2. Wi-Fi: `hsr wifi IP:PORT CODE` with the pairing address and code from «Отладка по Wi-Fi → Сопряжение с помощью кода». The code changes every time; Mac and device must share a subnet; VPN can hijack the route.
 3. `hsr doctor`: device, resolution profile, game in foreground, OCR helper. If `./ocr` is missing: `swiftc -O ocr.swift -o ocr`.
+   Then `hsr stream start` (needs `ffmpeg`): live frames in ~0.5 s instead of ~6 s screencaps over Wi-Fi.
+   The daemon restarts the 3-minute recording by itself; `hsr stream status` shows the frame age.
 4. Ask the user to enable Do Not Disturb: banners cover the top bar and make every screen `unknown`.
 5. The user may take the device away mid-run: stop at once; the game keeps the run for `hsr start`.
 
@@ -67,8 +69,9 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 
 ## Jade plan
 
-- Biggest source: «Соединение связи», 20 jade per bond threshold active **at the moment a run is won**
-  (`hsr bondquests` lists the open ones). Before the final boss (3-7) rearrange the board to light as many open
+- Biggest source: «Соединение связи», 20 jade per bond threshold active **at the moment a run is won**.
+  Finished quests are not paid until claimed: `hsr bondquests` claims them (red «!» on the jade icon) and lists
+  the open ones. Before the final boss (3-7) rearrange the board to light as many open
   thresholds as possible: sell or bench units that only feed done bonds, deploy ones that complete open bonds.
 - Top two quests per bond also count in Quick game (shorter runs, no rank change); the rest need Standard.
 - After every run: `hsr finish` → `hsr claim` → `hsr promo` → `hsr bondquests`.
@@ -90,6 +93,9 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - Orbs ignore instant `input tap`; `orbs` uses 120 ms presses. Some grey orbs never open.
 - Item slots reorder after every craft or unequip; `craft`/`equip` by item name re-read the column first.
 - A full bench (9) blocks buying; `roll` stops when a purchase does not go through: `hsr sell` spares, then roll.
+- Read every command's output before the next one. Chaining `fight` right after `supply`/`encounter` skipped
+  carry copies in the shop twice. After a dialog: `look`, then shop decisions, then `fight`.
+- «Бесплатное обновление N» on the shop: the next N rerolls cost nothing; gold does not drop.
 - `fight` exits after 40 s if the fight did not start: read `stuck.png` in the work folder, fix by the table, rerun.
 - Bond dialogs that pop up during `place` are decided automatically (keep the pick, else card 1). When the pick
   matters: `HSR_PICK=ask hsr place b3:f2` leaves the dialog open, then `hsr look` and `hsr select N`.

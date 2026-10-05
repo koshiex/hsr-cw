@@ -1,16 +1,29 @@
 """Decision dialogs: investment cards, supply, encounters, experts, bond picks and chests."""
 import sys
+import time
 
 from PIL import Image
 
 import device as d
 import ocr
 import parse
-from screen import SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_X, grab_view, report, settle_after, state
+from screen import (SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_X, SETTLED_STATES, grab_view,
+                    report, state)
 
 EXPERT_CARD_Y = 200
 SUPPLY_CARD_Y = 450
 CHEST_Y = 200
+PREP_BANNER_S = 1.8
+
+
+def settle_and_look() -> None:
+    """After a decision: wait for the next settled screen and print it fully (cards, board readout)."""
+    import flow  # flow imports board and screen; a top-level import here would be circular
+    view = d.wait_until(lambda v: state(v) in SETTLED_STATES, 20)
+    if view is not None and state(view) in ("board", "shop"):
+        time.sleep(PREP_BANNER_S)  # the «Этап подготовки» banner sweeps over the board first
+        d.invalidate()
+    flow.look()
 
 
 def card_texts(view: Image.Image, current: str) -> list[list[str]] | None:
@@ -52,7 +65,7 @@ def cmd_pick(card: str) -> None:
     require("choice")
     card_index(card, 3)
     d.run(f"tap card{card}; wait 0.6; tap confirm; wait 2")
-    settle_after()
+    settle_and_look()
 
 
 def cmd_expert(card: str) -> None:
@@ -72,7 +85,7 @@ def cmd_supply(card: str) -> None:
     if not parse.supply_picked(ocr.view_text(grab_view(), "ocr_supply")):
         sys.exit(f"package {card} was not selected («Выбрано 1/1» missing): nothing confirmed, hsr look")
     d.run("tap supply_confirm; wait 2")
-    settle_after()
+    settle_and_look()
 
 
 def cmd_encounter(branch: str) -> None:
@@ -80,7 +93,7 @@ def cmd_encounter(branch: str) -> None:
     require("encounter")
     card_index(branch, 2)
     d.run(f"tap encounter{branch}; wait 0.6; tap encounter_go; wait 2")
-    settle_after()
+    settle_and_look()
 
 
 def cmd_select(card: str | None = None, total: str | None = None) -> None:
@@ -97,7 +110,7 @@ def cmd_select(card: str | None = None, total: str | None = None) -> None:
         x = SELECT_CENTER_X + (card_index(card, count) + 1 - (count + 1) / 2) * SELECT_STEP_X
         d.run(f"tap {x:.0f},{SELECT_CARD_Y}; wait 0.8")
     d.run(f"tap {current}_pick; wait 1.5")
-    settle_after()
+    settle_and_look()
 
 
 def cmd_chest(card: str) -> None:
