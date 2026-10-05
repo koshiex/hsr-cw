@@ -25,12 +25,15 @@ BOND_FLASH_S = 2.0
 GOLD_READ_RETRIES = 3
 LEVEL_MAX_BUYS = 30
 STATUS_RETRIES = 3
-ORB_REGION = (930, 240, 1210, 430)
+ORB_REGION = (925, 140, 1215, 440)  # orbs float over the whole right half of the board
 ORB_STEP = 4
 ORB_MIN_CELLS = 6
 ORB_PRESS_MS = 120
-ORB_GAP_S = 1.2
-ORB_PASSES = 3
+ORB_GAP_S = 0.8
+ORB_MAX_PRESSES = 40
+BENCH_SLOTS = 9
+ORB_CONSUMABLES_X, ORB_CONSUMABLES_Y = 1140, 195
+ORB_SAME_SPOT_PX = 14  # an orb still there after two presses on its spot does not open
 SLOT_HALF = 28
 SLOT_OCCUPIED_STD = 45  # empty bench ~6, empty field/off-field box ~33, any portrait > 50
 STAR_BAND = (-34, 25, 34, 41)  # star glyphs under the portrait, relative to the slot centre
@@ -163,7 +166,8 @@ def board_report(view: Image.Image) -> list[str]:
     rows = ocr.view_text(view, "ocr_board")
     status = full_status(view, rows)
     streak = ocr.small_numbers([view.crop(STREAK_BOX)], "ocr_streak")[0] or "?"
-    lines = [f"{status} | streak {streak}", slots_line(view, rows)]
+    orbs = len(find_orbs(view))
+    lines = [f"{status} | streak {streak}" + (f" | ORE ORBS {orbs}: hsr orbs" if orbs else ""), slots_line(view, rows)]
     bonds = [bond_line(view, b) for b in parse.bond_rows(rows)]
     lines.append("bonds: " + ("; ".join(bonds) if bonds else "-") + " (panel shows up to 7)")
     return lines
@@ -441,21 +445,35 @@ def find_orbs(view: Image.Image) -> list[tuple[float, float]]:
     a = np.asarray(view.crop(ORB_REGION), dtype=np.int16)[::ORB_STEP, ::ORB_STEP]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     mask = ((r > 130) & (g > 130)) | ((b > 225) & (g - r > 35))
-    return [(x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP, y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP)
-            for cells in components(mask, ORB_MIN_CELLS)]
+    centres = [(x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP, y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP)
+               for cells in components(mask, ORB_MIN_CELLS)]
+    # The consumables row (furnace, wrench, extra tiles) grows leftwards along the top-right corner.
+    return [(x, y) for x, y in centres if not (x > ORB_CONSUMABLES_X and y < ORB_CONSUMABLES_Y)]
 
 
 def open_orbs() -> int:
-    """Press every orb for ORB_PRESS_MS: the game drops instant `input tap` events on orbs."""
+    """Press orbs one at a time for ORB_PRESS_MS (the game drops instant `input tap` events on orbs).
+
+    Orbs drift, so every press uses a new frame. A spot pressed twice is given up on.
+    """
     ensure_shop(False)
-    pressed = 0
-    for _ in range(ORB_PASSES):
-        orbs = find_orbs(grab_view())
+    pressed: list[tuple[float, float]] = []
+    for _ in range(ORB_MAX_PRESSES):
+        def tries(orb: tuple[float, float]) -> int:
+            return sum(1 for p in pressed if abs(p[0] - orb[0]) < ORB_SAME_SPOT_PX and abs(p[1] - orb[1]) < ORB_SAME_SPOT_PX)
+        orbs = [o for o in find_orbs(grab_view()) if tries(o) < 2]
         if not orbs:
             break
-        d.run("; ".join(f"hold {x:.0f},{y:.0f} {ORB_PRESS_MS}; wait {ORB_GAP_S}" for x, y in orbs))
-        pressed += len(orbs)
-    return pressed
+        x, y = orbs[0]
+        d.run(f"hold {x:.0f},{y:.0f} {ORB_PRESS_MS}; wait {ORB_GAP_S}")
+        pressed.append((x, y))
+    view = grab_view()
+    left = find_orbs(view)
+    if left:
+        bench = sum(1 for t in slot_tokens("b", view) if occupied(view, t))
+        reason = "bench full: sell spares, then hsr orbs" if bench >= BENCH_SLOTS else "some orbs do not open"
+        print(f"orbs left: {len(left)} ({reason})")
+    return len(pressed)
 
 
 def cmd_orbs() -> None:

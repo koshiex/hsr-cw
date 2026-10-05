@@ -55,6 +55,11 @@ bonds: Навигатор; Пробитие 2/4/6/9 (on 2); Экипаж экс�
 `!` = unit in the wrong row (red position icon, empowerment lost: move it). `(off)` bonds show count/next threshold.
 Names are not in the readout: `hsr units` (about 2 s per unit) or `hsr info SLOT`.
 
+**Ore every node.** Crystal ore orbs (blue and grey balls on the right half of the board) carry gold, items,
+consumables and units; unopened ore is lost value. The readout prints `ORE ORBS N: hsr orbs` while any are left,
+and `fight` presses them before the battle. A full bench blocks unit orbs (`orbs left: N (bench full…)`):
+`hsr sell` spares, open chests (`hsr chests`), then `hsr orbs` again.
+
 Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, readout) → `hsr sell` spares → `hsr place b5:o2` →
 `hsr craft "Перочинный нож" "Счастливая звезда"` → `hsr equip "Огненная буря" f1` → `hsr level N` → `hsr fight`.
 
@@ -103,7 +108,7 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 ## Pitfalls
 
 - Close panels with BACK (`hsr back`), never with taps: with a panel open, b8/b9 land on «Подробнее»/«Продать».
-- Orbs ignore instant `input tap`; `orbs` uses 120 ms presses. Some grey orbs never open.
+- Orbs ignore instant `input tap`; `orbs` presses one orb at a time for 120 ms on a fresh frame (they drift).
 - Item slots reorder after every craft or unequip; `craft`/`equip` by item name re-read the column first.
 - A full bench (9) blocks buying; `roll` stops when a purchase does not go through: `hsr sell` spares, then roll.
 - Read every command's output before the next one. Chaining `fight` right after `supply`/`encounter` skipped

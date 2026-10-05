@@ -127,6 +127,8 @@ def begin_fight() -> None:
             sys.exit("board is not full: deploy more units, or rerun with HSR_FORCE=1")
         return
     ensure_shop(False)  # clears layers; the open shop hides «К сражению»
+    if board.find_orbs(grab_view()):
+        print(f"ore orbs before the fight: {board.open_orbs()} presses")  # unopened ore is lost gold and items
     d.tap("to_battle", 4)
 
 
