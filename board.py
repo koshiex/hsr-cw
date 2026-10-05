@@ -615,6 +615,12 @@ def cmd_craft(src: str, dst: str) -> None:
     view = grab_view()
     _, target_y = slot_xy(dst, view)  # the ✓ button opens just below the target row
     d.run(f"drag {slot(src, view)} {slot(dst, view)} 700; wait 1; tap {CRAFT_OK_X},{target_y + CRAFT_OK_DY:.0f}; wait 1.5")
+    after = grab_view()
+    if parse.item_title(ocr.view_text(after, "ocr_item")):
+        # No recipe for the pair (or slots moved since the last listing): the ✓ tap opened an item tooltip instead.
+        d.back(TOOLTIP_CLOSE_S)
+        sys.exit(f"craft {src} -> {dst} not confirmed (a tooltip opened instead); items reorder after every craft: "
+                 "use item names or rerun hsr items")
     report()
 
 
