@@ -134,8 +134,7 @@ LABELLED_TEXT_W = 300
 LABELLED_CROP_H = 130
 DARK_TEXT_MAX = 90
 LEVEL_DIGIT_BOX = (97, 760, 52, 46)
-FREE_REFRESH_BOX = (1311, 730, 26, 24)  # grey "↻ N" above the gold on the shop button
-FREE_REFRESH_INK_MIN = 95  # big black level digit in «Покупка опыта»
+FREE_REFRESH_BUTTON = (1235, 410, 130, 95)  # round «Обновить» button of the open shop  # big black level digit in «Покупка опыта»
 
 
 def gold(img: Image.Image) -> int | None:
@@ -148,9 +147,17 @@ def gold(img: Image.Image) -> int | None:
 
 
 def free_refreshes(img: Image.Image) -> int:
-    """Free shop rerolls left (0 when the counter does not read)."""
-    digits = labelled_digits(img, FREE_REFRESH_BOX, "ocr_free", ink_min=FREE_REFRESH_INK_MIN)
-    return int(digits) if digits else 0
+    """Free shop rerolls left: the open shop's refresh button reads «Бесплатное обновление N» instead of a price."""
+    k = img.width / d.VIEW_W
+    x, y, w, h = FREE_REFRESH_BUTTON
+    crop = img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))
+    path = d.work_path("ocr_free.png")
+    crop.resize((round(crop.width * OCR_TARGET_K / k), round(crop.height * OCR_TARGET_K / k)), Image.LANCZOS).save(path)
+    text = " ".join(t for *_, t in boxes(path))
+    if "есплат" not in text:
+        return 0
+    digits = "".join(ch for ch in text if ch.isdigit())
+    return int(digits) if digits else 1
 
 
 def dark_text(crop: Image.Image) -> Image.Image:
