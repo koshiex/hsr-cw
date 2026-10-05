@@ -131,6 +131,8 @@ GOLD_INK_MINS = (WHITE_TEXT_MIN, 140)  # the counter is light grey: compressed s
 GOLD_DIGITS_BOX = (1315, 770, 45, 45)  # digits only, without the coin
 LABELLED_FONT_PX = 110
 LABELLED_TEXT_W = 300
+DARK_TEXT_MAX = 90
+LEVEL_DIGIT_BOX = (97, 760, 52, 46)  # big black level digit in «Покупка опыта»
 
 
 def gold(img: Image.Image) -> int | None:
@@ -142,14 +144,20 @@ def gold(img: Image.Image) -> int | None:
     return int(digits) if digits else None
 
 
-def labelled_digits(img: Image.Image, box: tuple[int, int, int, int], name: str) -> str:
+def dark_text(crop: Image.Image) -> Image.Image:
+    """Black digits on a light panel (the level box): keep dark pixels as ink."""
+    a = np.asarray(crop.convert("RGB"), dtype=np.int16)
+    return Image.fromarray(np.where(a.max(axis=2) < DARK_TEXT_MAX, 0, 255).astype(np.uint8))
+
+
+def labelled_digits(img: Image.Image, box: tuple[int, int, int, int], name: str, dark: bool = False) -> str:
     """Vision skips a lone digit ("9"): print "Gold" before the binarized crop so it reads as one text line."""
     k = img.width / d.VIEW_W
     x, y, w, h = box
     crop = img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))
     up = OCR_TARGET_K / k
     crop = crop.resize((round(crop.width * up), round(crop.height * up)), Image.LANCZOS)
-    ink = white_text(crop, GOLD_INK_MINS[-1])
+    ink = dark_text(crop) if dark else white_text(crop, GOLD_INK_MINS[-1])
     font = ImageFont.truetype(LABEL_FONT, LABELLED_FONT_PX)
     sheet = Image.new("L", (ink.width + LABELLED_TEXT_W + 40, ink.height + 40), 255)
     ImageDraw.Draw(sheet).text((20, (sheet.height - LABELLED_FONT_PX) // 2), "Gold", font=font, fill=0)

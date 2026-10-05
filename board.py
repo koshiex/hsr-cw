@@ -32,7 +32,7 @@ ORB_PRESS_MS = 120
 ORB_GAP_S = 0.8
 ORB_MAX_PRESSES = 40
 BENCH_SLOTS = 9
-ORB_CONSUMABLES_X, ORB_CONSUMABLES_Y = 1060, 260  # consumables row and the tracked-synthesis hint
+ORB_CONSUMABLES_X, ORB_CONSUMABLES_Y = 1075, 260  # consumables row and the tracked-synthesis hint
 ORB_SAME_SPOT_PX = 14  # an orb still there after two presses on its spot does not open
 SLOT_HALF = 28
 SLOT_OCCUPIED_STD = 45  # empty bench ~6, empty field/off-field box ~33, any portrait > 50
@@ -176,7 +176,13 @@ def board_report(view: Image.Image) -> list[str]:
 def full_status(view: Image.Image, rows: list[parse.Row]) -> parse.BoardStatus:
     """Top-bar status; gold 0-9 is a lone digit the page OCR skips, so it is re-read from the counter."""
     found = parse.board_status(rows)
-    return found if found.gold is not None else dataclasses.replace(found, gold=ocr.gold(view))
+    if found.gold is None:
+        found = dataclasses.replace(found, gold=ocr.gold(view))
+    # The XP denominator is ambiguous across ranks (72 = level 8 at A5, level 9 at A3-A4): read the digit itself.
+    digit = ocr.labelled_digits(view, ocr.LEVEL_DIGIT_BOX, "ocr_level", dark=True)
+    if digit.isdigit() and 1 <= int(digit) <= MAX_LEVEL:
+        found = dataclasses.replace(found, level=int(digit))
+    return found
 
 
 def status(view: Image.Image | None = None) -> parse.BoardStatus:
