@@ -14,7 +14,7 @@ from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS
                     board_label_visible, ensure_shop, grab_view, is_auto_on, print_banner, report, skip_banners,
                     state, view_from, wait_known)
 
-FIGHT_TIMEOUT_S = 400
+FIGHT_TIMEOUT_S = 900  # A5 fights against high-HP enemies can run past 6 minutes
 FIGHT_START_RETRIES = 3
 FIGHT_START_TIMEOUT_S = 40
 FIGHT_ATTACH_WAIT_S = 10

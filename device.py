@@ -28,7 +28,7 @@ _serial: list[str] = []
 
 
 def serial() -> str | None:
-    """Target device: HSR_SERIAL or ANDROID_SERIAL; else the only device; else the only non-emulator one."""
+    """Target device: HSR_SERIAL or ANDROID_SERIAL; else the only physical (non-emulator) device."""
     if _serial:
         return _serial[0] or None
     chosen = os.environ.get("HSR_SERIAL") or os.environ.get("ANDROID_SERIAL")
@@ -36,9 +36,13 @@ def serial() -> str | None:
         out = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT_S).stdout
         devices = [line.split()[0] for line in out.splitlines()[1:] if line.strip().endswith("device")]
         real = [s for s in devices if not s.startswith("emulator-")]
-        if len(devices) > 1 and len(real) != 1:
-            sys.exit(f"several devices connected ({', '.join(devices)}): set HSR_SERIAL")
-        chosen = real[0] if len(devices) > 1 else ""
+        # Never fall back to an emulator on its own: it is usually another project's device, not the game.
+        if not real:
+            sys.exit(f"no physical device connected (adb sees: {', '.join(devices) or 'nothing'}); "
+                     "reconnect the device (hsr wifi IP:PORT CODE), or set HSR_SERIAL to use an emulator")
+        if len(real) > 1:
+            sys.exit(f"several devices connected ({', '.join(real)}): set HSR_SERIAL")
+        chosen = real[0]
     _serial.append(chosen or "")
     return chosen or None
 

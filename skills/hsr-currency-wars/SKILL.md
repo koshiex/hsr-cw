@@ -40,7 +40,8 @@ You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next 
 | `board`, `shop` | prepare (below), then `hsr fight` |
 | `notfull` | deploy more units (board commands cancel the warning), or `HSR_FORCE=1 hsr fight` |
 | `result`, `stagemap`, `preview`, `invasion` | `hsr cont` (banners are printed before they are passed) |
-| `final`, rank screens | `hsr finish`, then `hsr claim` (mission jade) and `hsr promo` |
+| `final`, rank screens | `fight` says won or LOST; `hsr finish`, then the rewards round (Jade plan) |
+| `hack` (Silver Wolf 999 «Я стану дизайнером игр») | no command yet: tap a card, then «Выбрать» (`hsr do`) |
 | `battle` | `hsr fight` attaches and waits |
 | `unitpanel` | `hsr back` |
 | `unknown` | read the screenshot, `hsr text` / `hsr find TEXT`, `hsr tap-text TEXT`; add a template |
@@ -74,9 +75,16 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
   the open ones. Before the final boss (3-7) rearrange the board to light as many open
   thresholds as possible: sell or bench units that only feed done bonds, deploy ones that complete open bonds.
 - Top two quests per bond also count in Quick game (shorter runs, no rank change); the rest need Standard.
-- After every run: `hsr finish` → `hsr claim` → `hsr promo` → `hsr bondquests`.
+- From Purple Gold (A5) each bond card has a third quest for its top threshold at A5+, and the «Высшая партия»
+  missions open: same final-board planning, more jade.
+- After every run: `hsr finish` → `hsr claim` → `hsr promo` → `hsr bondquests` → `hsr weekly`.
+- Once per season, and when the currency grows: `hsr perks` (seasonal advantage tree; permanent tree with
+  `hsr perks permanent`). The weekly 18000 points pay 225 jade and a Star Rail Pass.
+- Guide (Руководство) tasks need the tracking features: `hsr track bond NAME` twice for «2 связи одновременно».
+  For «синтезируйте 5 продвинутых» `hsr track items SLOT` alone was not enough: progress stayed 3/5 after plain
+  crafts and after «Синтез» in the recommended-equipment panel. Open question; check the guide after a run.
 
-## Decisions that worked (A2-A3, Zero-Sum Game, 4.6)
+## Decisions that worked (A2-A5, Zero-Sum Game, 4.6)
 
 - Carry: «Химеко: Нова» 3★ with «Огненная буря» + 2 «Высокочастотная бензопила»; «Экипаж экспресса» 4 + «Очки навыков» 4;
   «Дань Хэн: Пожиратель Луны» on the field, «Искорка» and «Керидра» off-field. Two SSS runs at 100 HP.
@@ -84,6 +92,11 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - No 2★ carry by boss 1-9 means boss 2-7 can be lost (run 3): level and roll earlier then.
 - Easy encounters keep the streak. From A4 encounters have a minimum progress (miss = no reward, bigger HP loss):
   take the hard branch only with a strong board.
+- A4: «Уникальные акции Охота на волков» start → Цзяоцю, Фэйсяо, Линша, Цзинлю, Яньцин, Юньли (Охота 6),
+  Ratio 3★ on the field, every item equipped (wolves gain XP from items): SSS at 100 HP.
+- A5 is a big step: HP starts at 80, a 2★ team lost plane 2 with Фаенон (run 6). Run 7 held 100 HP with
+  Аглая 2★ from «Повышение боевой мощи», «Движение звёзд» (a cost-1 unit 3★ each fight), all units 2★ by plane 3.
+  Фаенон's «Спаситель» copies field bond effects but does not count toward thresholds.
 - From A4 there are two affixes, from A6 three: read the printed preview/invasion text; meta.md §6 lists affixes that
   justify a restart (no restart command yet).
 
@@ -96,6 +109,10 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - Read every command's output before the next one. Chaining `fight` right after `supply`/`encounter` skipped
   carry copies in the shop twice. After a dialog: `look`, then shop decisions, then `fight`.
 - «Бесплатное обновление N» on the shop: the next N rerolls cost nothing; gold does not drop.
+- «Кость произвольности» needs a unit with three empty item slots («Условия не выполнены» otherwise); it adds two
+  random advanced items. «Пробный» on a card only means the account does not own that character (trial build).
+- If adb loses the device mid-fight, `fight` used to watch a frozen stream frame; now stale frames (>20 s) are
+  dropped and the command fails on screencap. An emulator is never picked on its own (HSR_SERIAL to force it).
 - `fight` exits after 40 s if the fight did not start: read `stuck.png` in the work folder, fix by the table, rerun.
 - Bond dialogs that pop up during `place` are decided automatically (keep the pick, else card 1). When the pick
   matters: `HSR_PICK=ask hsr place b3:f2` leaves the dialog open, then `hsr look` and `hsr select N`.

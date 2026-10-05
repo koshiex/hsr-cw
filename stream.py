@@ -23,6 +23,7 @@ TIME_LIMIT_S = 180  # screenrecord's maximum; the daemon restarts it
 WRITE_EVERY_S = 0.2
 SETTLE_AFTER_INPUT_S = 0.35  # encoder + decoder latency: frames older than input + this are stale
 WAIT_FRESH_S = 1.5  # a static screen produces no new frames: then the newest frame is still current
+STALE_S = 20  # older frames are never used: device gone or screenrecord dead (falls back to screencap)
 STABLE_GAP_S = 0.3
 STABLE_DIFF = 1.5  # mean abs difference of 160x107 thumbnails; idle board sparkles stay below ~1
 STABLE_MAX_S = 3.0
@@ -119,6 +120,8 @@ def latest(after: float) -> Image.Image | None:
         if meta["t"] >= after or time.time() > deadline:
             break
         time.sleep(0.05)
+    if time.time() - meta["t"] > STALE_S:
+        return None  # the game always animates: no frames for this long means the recording died
     data = FRAME_FILE.read_bytes()
     if len(data) != meta["w"] * meta["h"] * 3:
         return None
