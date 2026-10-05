@@ -24,10 +24,30 @@ ADB_TIMEOUT_S = 60  # single calls; input batches add their waits and gestures o
 BATCH_SECONDS_PER_ACTION = 1.0
 
 
+_serial: list[str] = []
+
+
+def serial() -> str | None:
+    """Target device: HSR_SERIAL or ANDROID_SERIAL; else the only device; else the only non-emulator one."""
+    if _serial:
+        return _serial[0] or None
+    chosen = os.environ.get("HSR_SERIAL") or os.environ.get("ANDROID_SERIAL")
+    if not chosen:
+        out = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=ADB_TIMEOUT_S).stdout
+        devices = [line.split()[0] for line in out.splitlines()[1:] if line.strip().endswith("device")]
+        real = [s for s in devices if not s.startswith("emulator-")]
+        if len(devices) > 1 and len(real) != 1:
+            sys.exit(f"several devices connected ({', '.join(devices)}): set HSR_SERIAL")
+        chosen = real[0] if len(devices) > 1 else ""
+    _serial.append(chosen or "")
+    return chosen or None
+
+
 def adb(*args: str, timeout: float = ADB_TIMEOUT_S) -> bytes:
     """Run adb; a dropped Wi-Fi link hangs adb, so every call has a timeout (long batches pass their own)."""
+    target = [] if args and args[0] in ("devices", "pair", "connect") else (["-s", serial()] if serial() else [])
     try:
-        result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+        result = subprocess.run(["adb", *target, *args], capture_output=True, timeout=timeout)
     except FileNotFoundError:
         sys.exit("adb not found in PATH")
     except subprocess.TimeoutExpired:

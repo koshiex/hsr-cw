@@ -90,6 +90,7 @@ MDNS_WAIT_S = 3
 
 def cmd_doctor() -> None:
     print(d.adb("devices", "-l").decode().strip())
+    print(f"target device: {d.serial() or 'the only one connected'} (HSR_SERIAL overrides)")
     img = d.grab()
     print(f"screen {img.width}x{img.height}, profile {d.profile_dir()}, exists={d.profile_dir().exists()}")
     focus = [line.strip() for line in d.adb("shell", "dumpsys window").decode().splitlines() if "mCurrentFocus" in line]
