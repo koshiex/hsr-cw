@@ -32,6 +32,9 @@ ORB_PRESS_MS = 120
 ORB_GAP_S = 0.8
 ORB_MAX_PRESSES = 40
 BENCH_SLOTS = 9
+ITEM_SLOTS = 18  # three columns of six: right e1-e6, middle e7-e12, left e13-e18
+ORB_TILE_HALF = 40
+ORB_THIRD_COLUMN_X = 1145
 ORB_CONSUMABLES_X, ORB_CONSUMABLES_Y = 1075, 260  # consumables row and the tracked-synthesis hint
 ORB_SAME_SPOT_PX = 14  # an orb still there after two presses on its spot does not open
 SLOT_HALF = 28
@@ -459,8 +462,15 @@ def find_orbs(view: Image.Image) -> list[tuple[float, float]]:
     mask = ((r > 130) & (g > 130)) | ((b > 225) & (g - r > 35))
     centres = [(x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP, y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP)
                for cells in components(mask, ORB_MIN_CELLS)]
-    # The consumables row (furnace, wrench, extra tiles) grows leftwards along the top-right corner.
-    return [(x, y) for x, y in centres if not (x > ORB_CONSUMABLES_X and y < ORB_CONSUMABLES_Y)]
+    # The consumables row (furnace, wrench, extra tiles) grows leftwards along the top-right corner,
+    # and a long item column spills into a third column: framed tiles are never orbs.
+    occupied_tiles = item_slots(view)
+    tiles = [slot_xy(t, view) for t in occupied_tiles]
+    # Emblem and card tiles of the third column have coloured frames the ring check misses.
+    third_column = any(int(t[1:]) >= 7 for t in occupied_tiles)
+    return [(x, y) for x, y in centres if not (x > ORB_CONSUMABLES_X and y < ORB_CONSUMABLES_Y)
+            and not (third_column and x > ORB_THIRD_COLUMN_X)
+            and not any(abs(x - tx) < ORB_TILE_HALF and abs(y - ty) < ORB_TILE_HALF for tx, ty in tiles)]
 
 
 def open_orbs() -> int:
@@ -548,8 +558,8 @@ def ring_score(view: Image.Image, x: float, y: float) -> float:
 
 
 def item_slots(view: Image.Image) -> list[str]:
-    """Occupied item slots: e1-e6 in the right column, then e7-e9 in the left one (framed tiles only)."""
-    return [f"e{i}" for i in range(1, 10) if ring_score(view, *slot_xy(f"e{i}", view)) >= ITEM_RING_MIN]
+    """Occupied item slots: e1-e6 right column, e7-e12 middle, e13-e18 left (framed tiles only)."""
+    return [f"e{i}" for i in range(1, ITEM_SLOTS + 1) if ring_score(view, *slot_xy(f"e{i}", view)) >= ITEM_RING_MIN]
 
 
 def tooltip_opened(before: Image.Image, after: Image.Image) -> bool:
@@ -560,14 +570,14 @@ def tooltip_opened(before: Image.Image, after: Image.Image) -> bool:
 
 
 def list_items() -> list[tuple[str, str]]:
-    """Tap every item slot e1-e9 and read its tooltip. Frame detection misses some icons (advanced items with
+    """Tap every item slot e1-e18 and read its tooltip. Frame detection misses some icons (advanced items with
     a "0" counter), so every slot is tried; two empty slots in a row end the scan."""
     ensure_shop(False)
     # One bare-board baseline: a frame taken right after BACK can still show the closing tooltip.
     baseline = grab_view()
     found = []
     empty_streak = 0
-    for name in [f"e{i}" for i in range(1, 10)]:
+    for name in [f"e{i}" for i in range(1, ITEM_SLOTS + 1)]:
         d.run(f"tap {slot(name, baseline)}; wait 1")
         after = grab_view()
         if not tooltip_opened(baseline, after):
@@ -596,7 +606,7 @@ def cmd_items() -> None:
 
 
 def is_item_slot(token: str) -> bool:
-    return token[:1] == "e" and token[1:].isdigit() and 1 <= int(token[1:]) <= 9
+    return token[:1] == "e" and token[1:].isdigit() and 1 <= int(token[1:]) <= ITEM_SLOTS
 
 
 def item_slot_by_name(items: list[tuple[str, str]], wanted: str, skip: str | None = None) -> str:
@@ -607,7 +617,7 @@ def item_slot_by_name(items: list[tuple[str, str]], wanted: str, skip: str | Non
 
 
 def cmd_craft(src: str, dst: str) -> None:
-    """Merge item SRC onto item DST. Slots (e1-e9) or client item names; names re-read the item column."""
+    """Merge item SRC onto item DST. Slots (e1-e18) or client item names; names re-read the item column."""
     if not (is_item_slot(src) and is_item_slot(dst)):
         items = list_items()
         if not is_item_slot(dst):
@@ -631,7 +641,7 @@ def cmd_craft(src: str, dst: str) -> None:
 
 
 def cmd_equip(item: str, target: str) -> None:
-    """Equip an item by slot (e1-e9) or client name onto a unit slot."""
+    """Equip an item by slot (e1-e18) or client name onto a unit slot."""
     if not is_item_slot(item):
         item = item_slot_by_name(list_items(), wanted_names((item,), "item")[0])
     drag_unit(f"{item}:{target}")

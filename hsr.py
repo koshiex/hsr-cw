@@ -2,7 +2,7 @@
 """adb helper for playing Honkai: Star Rail Currency Wars from the terminal.
 
 Coordinates are in view space: the screenshot scaled to 1400 px wide.
-Slots: b1-b9 bench, f1-f4 «На поле», o1-o6 «Вне поля» (o7 with Peppy), e1-e9 items.
+Slots: b1-b9 bench, f1-f4 «На поле», o1-o6 «Вне поля» (o7 with Peppy), e1-e18 items.
 Game commands end with "<state> <screenshot path>"; fight, cont and start end with a full look.
 The «Вне поля» box count (6, or 7 with Peppy) is handled for o-slots automatically.
 
@@ -43,7 +43,7 @@ Preparation:
   hsr chests [ITEM ...]     open bench chests, take the first ITEM (client names, e.g. "Перочинный нож");
                             default HSR_ITEMS, else Счастливая звезда, Перочинный нож, Роликовые коньки, ...
   hsr items                 name every item slot via tooltip OCR (slots reorder after craft / unequip)
-  hsr craft A B             merge item A onto item B; slots (e1-e9) or item names, confirm
+  hsr craft A B             merge item A onto item B; slots (e1-e18) or item names, confirm
   hsr equip ITEM SLOT       equip an item (slot or name) onto a unit
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
   hsr track bond NAME       track a bond from the bond panel (shop cards get a marker; guide task)
