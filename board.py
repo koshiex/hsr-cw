@@ -34,9 +34,10 @@ ORB_MAX_PRESSES = 40
 BENCH_SLOTS = 9
 ITEM_SLOTS = 18  # three columns of six: right e1-e6, middle e7-e12, left e13-e18
 ORB_TILE_HALF = 40
+ORB_MERGE_PX = 22
 ORB_THIRD_COLUMN_X = 1145
 ORB_CONSUMABLES_X, ORB_CONSUMABLES_Y = 1075, 260  # consumables row and the tracked-synthesis hint
-ORB_SAME_SPOT_PX = 14  # an orb still there after two presses on its spot does not open
+ORB_SAME_SPOT_PX = 30  # an orb still there after two presses on its spot does not open (grey ones drift and split)
 SLOT_HALF = 28
 SLOT_OCCUPIED_STD = 45  # empty bench ~6, empty field/off-field box ~33, any portrait > 50
 STAR_BAND = (-34, 25, 34, 41)  # star glyphs under the portrait, relative to the slot centre
@@ -460,8 +461,13 @@ def find_orbs(view: Image.Image) -> list[tuple[float, float]]:
     a = np.asarray(view.crop(ORB_REGION), dtype=np.int16)[::ORB_STEP, ::ORB_STEP]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     mask = ((r > 130) & (g > 130)) | ((b > 225) & (g - r > 35))
-    centres = [(x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP, y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP)
-               for cells in components(mask, ORB_MIN_CELLS)]
+    centres: list[tuple[float, float]] = []
+    for cells in components(mask, ORB_MIN_CELLS):
+        cx = x0 + float(np.mean([c[1] for c in cells])) * ORB_STEP
+        cy = y0 + float(np.mean([c[0] for c in cells])) * ORB_STEP
+        # Highlights split one orb into several blobs: keep one centre per orb.
+        if not any(abs(cx - ox) < ORB_MERGE_PX and abs(cy - oy) < ORB_MERGE_PX for ox, oy in centres):
+            centres.append((cx, cy))
     # The consumables row (furnace, wrench, extra tiles) grows leftwards along the top-right corner,
     # and a long item column spills into a third column: framed tiles are never orbs.
     occupied_tiles = item_slots(view)
