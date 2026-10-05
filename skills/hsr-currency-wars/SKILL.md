@@ -111,8 +111,9 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - A5 is a big step: HP starts at 80, a 2★ team lost plane 2 with Фаенон (run 6). Run 7 held 100 HP with
   Аглая 2★ from «Повышение боевой мощи», «Движение звёзд» (a cost-1 unit 3★ each fight), all units 2★ by plane 3.
   Фаенон's «Спаситель» copies field bond effects but does not count toward thresholds.
-- A5 encounters: a lost hard encounter (III) cost 60 HP on 3-5 (run 7 dropped from 100 to 40). At A5 take the easy
-  branch unless the board already wins its fights with HP to spare.
+- A5 encounters in plane 3: a lost encounter III **and** a lost encounter II both cost 60 HP on 3-5 (runs 7 and
+  10). Take encounter I there unless the board wins with HP to spare; a 1★-heavy board then dies on 3-7 (run 10).
+- Plane-3 boss 3-7 at A5 needs mostly 2★ units with items; level 9 and three 2★ carries were not enough in run 10.
 - «Временный контракт» gives 8 «Проектор сотрудника» for one node: drag one onto a unit of cost ≤3
   (`hsr place 1192,165:f2`, the projector sits left of the furnace) to get a 1★ copy. Run 8 made Rin 3★, Хохо,
   Gilgamesh and Керидра 2★ from one strategy. Free bench slots first.
