@@ -65,8 +65,9 @@ and `fight` presses them before the battle. A full bench blocks unit orbs (`orbs
 Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, readout) → `hsr sell` spares → `hsr place b5:o2` →
 `hsr craft "Перочинный нож" "Счастливая звезда"` → `hsr equip "Огненная буря" f1` → `hsr level N` → `hsr fight`.
 
-Slots: `b1`-`b9` bench, `f1`-`f4` «На поле», `o1`-`o6` «Вне поля» (`o7` with Peppy), `e1`-`e6` item column and
-`e7`-`e9` its overflow column. Deployed units (field + off-field) are capped by level; the field holds at most 4;
+Slots: `b1`-`b9` bench, `f1`-`f4` «На поле», `o1`-`o6` «Вне поля» (`o7` with Peppy), items `e1`-`e6` right column,
+`e7`-`e12` middle, `e13`-`e18` left. Consumables (furnace, projector) sit above the items: drag them with
+`hsr place 1262,160:e2` (furnace onto an item) or `hsr place 1262,160:b3` (projector onto a unit). Deployed units (field + off-field) are capped by level; the field holds at most 4;
 the same character cannot be deployed twice (the drag silently does nothing: check `units` in the readout).
 
 Items: tap an item for its tooltip: it lists every recipe that uses it («Список доступного для синтеза»). Verified
@@ -117,6 +118,8 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
   Gilgamesh and Керидра 2★ from one strategy. Free bench slots first.
 - Wish trials (Грааль судьбы 2+: Rin, Gilgamesh, Saber): «Купите 12 опыта» is free value; «потеряйте 10 HP за 2 битвы»
   pays 20 free rerolls: `roll` uses free rerolls past `HSR_FLOOR` (read from the shop's refresh button).
+- Final-board planning by bond quests works: run 9 (FUA 7 with Ratio off-field, KMM 3 via Topaz from «Наём
+  эксперта+» contracts) paid 100 jade in one win. Units in the wrong row still count for bonds.
 - Strategies that paid off: «Повышение боевой мощи» (2★ cost-1 carry that grows every node), «Движение звёзд»
   (a deployed cost-1 unit is 3★ in every fight), «Оптовый торговец оружием» (one simple item of each type after the
   next boss: ~9 items), «Достаточный капитал+» (+45 gold in plane 3: levels for more bond slots), «Бесплатный обед»
