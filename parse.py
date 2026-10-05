@@ -242,8 +242,12 @@ def item_title(rows: list[Row]) -> list[str]:
 
 
 def mission_rows(rows: list[Row]) -> list[tuple[str, str]]:
-    """(status, text) per mission card. Cards are split by vertical gaps between text lines (a missed status
-    label must not merge two missions); each card takes the status label nearest to its centre, else "?"."""
+    return [(status, text) for status, text, _, _ in mission_cards(rows)]
+
+
+def mission_cards(rows: list[Row]) -> list[tuple[str, str, int, int]]:
+    """(status, text, top, bottom) per mission card. Cards are split by vertical gaps between text lines (a missed
+    status label must not merge two missions); each card takes the status label nearest to its centre, else "?"."""
     rows = [r for r in rows if r[1] > MISSION_LIST_TOP]
     statuses = [(center(r)[1], r[4]) for r in rows if r[0] > MISSION_STATUS_MIN_X and r[4] in MISSION_STATUSES]
     lines = sorted((r for r in rows if MISSION_TEXT_X0 < r[0] < MISSION_TEXT_X1), key=lambda r: r[1])
@@ -258,7 +262,7 @@ def mission_rows(rows: list[Row]) -> list[tuple[str, str]]:
         middle = (group[0][1] + group[-1][1] + group[-1][3]) / 2
         near = [s for y, s in statuses if abs(y - middle) <= MISSION_STATUS_REACH]
         status = min(((abs(y - middle), s) for y, s in statuses), default=(0, "?"))[1] if near else "?"
-        cards.append((status, " ".join(r[4] for r in group)))
+        cards.append((status, " ".join(r[4] for r in group), group[0][1], group[-1][1] + group[-1][3]))
     return cards
 
 

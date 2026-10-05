@@ -98,6 +98,25 @@ def cmd_promo() -> None:
 
 
 MISSION_MARKS = {"Получить": "[+]", "Получено": "[x]", "В процессе": "[ ]"}
+MISSION_DIM_TEXT_MAX = 215  # claimed cards have grey text (~165), open ones white (255)
+MISSION_STATUS_X0, MISSION_STATUS_X1 = 1180, 1330
+MISSION_LABEL_MIN = 150  # «В процессе» label ~215, check-mark area of a claimed card ~70
+
+
+def bright(view, box: tuple[int, int, int, int]) -> float:
+    """Brightness of the whitest text in a box (min channel, so yellow buttons do not count as white)."""
+    a = np.asarray(view.crop(box), dtype=np.int16)
+    return float(np.percentile(a.min(axis=2), 99.5)) if a.size else 0.0
+
+
+def mission_status(view, top: int, bottom: int) -> str:
+    """Status of a card whose label OCR missed: grey text = claimed, a white label = in progress."""
+    if bright(view, (parse.MISSION_TEXT_X0, top, parse.MISSION_TEXT_X1, bottom)) < MISSION_DIM_TEXT_MAX:
+        return "Получено"
+    middle = (top + bottom) // 2
+    if bright(view, (MISSION_STATUS_X0, middle - 20, MISSION_STATUS_X1, middle + 20)) > MISSION_LABEL_MIN:
+        return "В процессе"
+    return "?"
 
 
 def cmd_missions(*tabs: str) -> None:
@@ -112,11 +131,19 @@ def cmd_missions(*tabs: str) -> None:
         seen: dict[str, str] = {}
         title = ""
         for page in range(MISSION_PAGES):
-            rows = ocr.view_text(grab_view(), "ocr_missions")
+            view = grab_view()
+            rows = ocr.view_text(view, "ocr_missions")
             if page == 0:
                 title = " ".join(r[4] for r in rows
                                  if r[0] < parse.MISSION_TEXT_X0 and abs(parse.center(r)[1] - tab_y) < 45)
-            for status, text in parse.mission_rows(rows):
+            for status, text, top, bottom in parse.mission_cards(rows):
+                if status == "?":
+                    status = mission_status(view, top, bottom)
+                # A card cut by the screen edge reads as the start or the end of the full text on the other page.
+                if any(other != text and (other.endswith(text) or other.startswith(text)) for other in seen):
+                    continue
+                for cut in [other for other in seen if other != text and (text.endswith(other) or text.startswith(other))]:
+                    del seen[cut]
                 if seen.get(text, "?") == "?":
                     seen[text] = status
             if page + 1 < MISSION_PAGES:

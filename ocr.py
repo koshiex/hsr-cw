@@ -128,6 +128,9 @@ LATIN_LOOKALIKES = str.maketrans("aceopxykhmtb", "асеорхукнмтв")  # 
 GAMMA_LOOKALIKES = ("І", "ı", "l", "|", "I")
 GOLD_BOX = (1275, 770, 85, 45)
 GOLD_INK_MINS = (WHITE_TEXT_MIN, 140)  # the counter is light grey: compressed stream frames can dim it
+GOLD_DIGITS_BOX = (1315, 770, 45, 45)  # digits only, without the coin
+LABELLED_FONT_PX = 110
+LABELLED_TEXT_W = 300
 
 
 def gold(img: Image.Image) -> int | None:
@@ -135,7 +138,25 @@ def gold(img: Image.Image) -> int | None:
         digits = "".join(ch for ch in read_rows(img, [GOLD_BOX], "ocr_gold", ink_min)[0] if ch.isdigit())
         if digits:
             return int(digits)
-    return None
+    digits = labelled_digits(img, GOLD_DIGITS_BOX, "ocr_gold_digit")
+    return int(digits) if digits else None
+
+
+def labelled_digits(img: Image.Image, box: tuple[int, int, int, int], name: str) -> str:
+    """Vision skips a lone digit ("9"): print "Gold" before the binarized crop so it reads as one text line."""
+    k = img.width / d.VIEW_W
+    x, y, w, h = box
+    crop = img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))
+    up = OCR_TARGET_K / k
+    crop = crop.resize((round(crop.width * up), round(crop.height * up)), Image.LANCZOS)
+    ink = white_text(crop, GOLD_INK_MINS[-1])
+    font = ImageFont.truetype(LABEL_FONT, LABELLED_FONT_PX)
+    sheet = Image.new("L", (ink.width + LABELLED_TEXT_W + 40, ink.height + 40), 255)
+    ImageDraw.Draw(sheet).text((20, (sheet.height - LABELLED_FONT_PX) // 2), "Gold", font=font, fill=0)
+    sheet.paste(ink, (LABELLED_TEXT_W, 20))
+    path = d.work_path(f"{name}.png")
+    sheet.save(path)
+    return "".join(ch for _, _, _, _, text in boxes(path) for ch in text.removeprefix("Gold") if ch.isdigit())
 
 
 def normalize(text: str) -> str:

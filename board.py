@@ -1,4 +1,5 @@
 """Preparation-phase commands: board readout, shop, units, items, orbs and chests."""
+import dataclasses
 import os
 import re
 import sys
@@ -12,7 +13,7 @@ import device as d
 import ocr
 import parse
 from screen import (SELECT_DIALOGS, close_layers, ensure_shop, grab_view, offfield_slots, report,
-                    resolve_select_dialog, slot, slot_xy, state)
+                    resolve_select_dialog, slot, slot_xy, state, wait_known)
 
 REFRESH_COST = 2
 XP_COST = 4
@@ -20,6 +21,7 @@ GOLD_FLOOR = 50  # 50 gold = maximum interest; HSR_FLOOR overrides it for reroll
 MAX_LEVEL = 10
 ROLL_BLIND_SLOTS = 3
 ROLL_BLIND_LIMIT = 2
+BOND_FLASH_S = 2.0
 GOLD_READ_RETRIES = 3
 LEVEL_MAX_BUYS = 30
 STATUS_RETRIES = 3
@@ -157,7 +159,7 @@ def bond_line(view: Image.Image, bond: parse.BondRow) -> str:
 def board_report(view: Image.Image) -> list[str]:
     """Status line, slots with stars and wrong-row flags, bonds; about one second without taps."""
     rows = ocr.view_text(view, "ocr_board")
-    status = parse.board_status(rows)
+    status = full_status(view, rows)
     streak = ocr.small_numbers([view.crop(STREAK_BOX)], "ocr_streak")[0] or "?"
     lines = [f"{status} | streak {streak}", slots_line(view, rows)]
     bonds = [bond_line(view, b) for b in parse.bond_rows(rows)]
@@ -165,14 +167,30 @@ def board_report(view: Image.Image) -> list[str]:
     return lines
 
 
+def full_status(view: Image.Image, rows: list[parse.Row]) -> parse.BoardStatus:
+    """Top-bar status; gold 0-9 is a lone digit the page OCR skips, so it is re-read from the counter."""
+    found = parse.board_status(rows)
+    return found if found.gold is not None else dataclasses.replace(found, gold=ocr.gold(view))
+
+
 def status(view: Image.Image | None = None) -> parse.BoardStatus:
-    return parse.board_status(ocr.view_text(view or grab_view(), "ocr_board"))
+    view = view or grab_view()
+    return full_status(view, ocr.view_text(view, "ocr_board"))
+
+
+def settled_board_view() -> Image.Image:
+    """Board frame without transient overlays (orb coins fly over the shop button after a press)."""
+    view = grab_view()
+    if state(view) == "unknown" and wait_known() != "unknown":
+        d.invalidate()
+        view = grab_view()
+    return view
 
 
 def cmd_board() -> None:
     """Close the shop and any layer, then the board readout."""
     ensure_shop(False)
-    view = grab_view()
+    view = settled_board_view()
     for line in board_report(view):
         print(line)
     report(view)
@@ -363,6 +381,8 @@ def cmd_place(*moves: str) -> None:
     for move in moves:
         drag_unit(move)
     ensure_shop(False)
+    time.sleep(BOND_FLASH_S)  # orange bond-activation diamonds over units read as the red "wrong row" icon
+    d.invalidate()
     view = grab_view()
     print(board_report(view)[0])
     print(slots_line(view, ocr.view_text(view, "ocr_board")))
@@ -497,8 +517,7 @@ def ring_score(view: Image.Image, x: float, y: float) -> float:
 
 def item_slots(view: Image.Image) -> list[str]:
     """Occupied item slots: e1-e6 in the right column, then e7-e9 in the left one (framed tiles only)."""
-    points = d.load_points()
-    return [f"e{i}" for i in range(1, 10) if ring_score(view, *points[f"e{i}"]) >= ITEM_RING_MIN]
+    return [f"e{i}" for i in range(1, 10) if ring_score(view, *slot_xy(f"e{i}", view)) >= ITEM_RING_MIN]
 
 
 def tooltip_opened(before: Image.Image, after: Image.Image) -> bool:
@@ -516,7 +535,7 @@ def list_items() -> list[tuple[str, str]]:
     empty_streak = 0
     for name in [f"e{i}" for i in range(1, 10)]:
         before = grab_view()
-        d.run(f"tap {name}; wait 1")
+        d.run(f"tap {slot(name, before)}; wait 1")
         after = grab_view()
         if not tooltip_opened(before, after):
             empty_streak += 1  # nothing opened: no BACK on the bare board (it would open a menu)
@@ -563,8 +582,9 @@ def cmd_craft(src: str, dst: str) -> None:
     if src == dst:
         sys.exit("an item cannot be merged with itself")
     ensure_shop(False)
-    _, target_y = d.resolve(dst, d.load_points())  # the ✓ button opens just below the target row
-    d.run(f"drag {src} {dst} 700; wait 1; tap {CRAFT_OK_X},{target_y + CRAFT_OK_DY:.0f}; wait 1.5")
+    view = grab_view()
+    _, target_y = slot_xy(dst, view)  # the ✓ button opens just below the target row
+    d.run(f"drag {slot(src, view)} {slot(dst, view)} 700; wait 1; tap {CRAFT_OK_X},{target_y + CRAFT_OK_DY:.0f}; wait 1.5")
     report()
 
 
@@ -595,7 +615,7 @@ def cmd_prep(*args: str) -> None:
     if args:
         cmd_roll(args[0], *args[1:])
     ensure_shop(False)
-    view = grab_view()
+    view = settled_board_view()
     for line in board_report(view):
         print(line)
     report(view)

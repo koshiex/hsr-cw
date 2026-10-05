@@ -29,6 +29,9 @@ PAUSE_GAP = (5, 14)
 OFFFIELD_CENTER_X, OFFFIELD_STEP_X, OFFFIELD_Y = 700, 109.5, 566
 EXTRA_BOX = (995, 525, 1060, 610)  # where the 7th off-field box sits; plain blue board when there are only 6
 EXTRA_BOX_BLUE_MARGIN = 40
+TRACKING_BANNER_BOX = (1045, 98, 1295, 124)  # «Отслеживаемая экипировка» over the item column
+TRACKING_BANNER_MIN_PX = 80  # white text pixels: ~230 with the banner, 0 without
+TRACKING_SHIFT_Y = 18
 
 
 def grab_view(fresh: bool = False) -> Image.Image:
@@ -194,8 +197,20 @@ def offfield_slots(view: Image.Image) -> int:
     return 6 if b - r > EXTRA_BOX_BLUE_MARGIN else 7
 
 
+def tracking_banner(view: Image.Image) -> bool:
+    """«Отслеживаемая экипировка» above the item column pushes the whole column down."""
+    a = np.asarray(view.crop(TRACKING_BANNER_BOX), dtype=np.int16)
+    return int((a.min(axis=2) > 200).sum()) >= TRACKING_BANNER_MIN_PX
+
+
 def slot(token: str, view: Image.Image | None = None) -> str:
-    """oN slots are centred in the row, so their x depends on the box count; other tokens pass through."""
+    """oN slots are centred in the row, so their x depends on the box count; eN slots move down under the
+    tracked-equipment banner; other tokens pass through."""
+    if (token.startswith("e") and token[1:].isdigit()) or token == "wrench":
+        if not tracking_banner(view or grab_view()):
+            return token
+        x, y = d.resolve(token, d.load_points())
+        return f"{x:.0f},{y + TRACKING_SHIFT_Y:.0f}"
     if not (token.startswith("o") and token[1:].isdigit()):
         return token
     count = offfield_slots(view or grab_view())
