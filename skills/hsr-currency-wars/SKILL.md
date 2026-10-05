@@ -43,7 +43,7 @@ You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next 
 | `notfull` | deploy more units (board commands cancel the warning), or `HSR_FORCE=1 hsr fight` |
 | `result`, `stagemap`, `preview`, `invasion` | `hsr cont` (banners are printed before they are passed) |
 | `final`, rank screens | `fight` says won or LOST; `hsr finish`, then the rewards round (Jade plan) |
-| `hack` (Silver Wolf 999 «Я стану дизайнером игр») | no command yet: `hsr do "tap 545,260; wait 0.8; tap 1183,541"` picks card 1 |
+| `hack` (Silver Wolf 999), `wish` (Грааль судьбы «Испытания желаний») | `look` prints both cards, `hsr choose 1\|2`; board commands stop on them |
 | `battle` | `hsr fight` attaches and waits |
 | `unitpanel` | `hsr back` |
 | `unknown` | read the screenshot, `hsr text` / `hsr find TEXT`, `hsr tap-text TEXT`; add a template |
@@ -112,6 +112,11 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
   Фаенон's «Спаситель» copies field bond effects but does not count toward thresholds.
 - A5 encounters: a lost hard encounter (III) cost 60 HP on 3-5 (run 7 dropped from 100 to 40). At A5 take the easy
   branch unless the board already wins its fights with HP to spare.
+- «Временный контракт» gives 8 «Проектор сотрудника» for one node: drag one onto a unit of cost ≤3
+  (`hsr place 1192,165:f2`, the projector sits left of the furnace) to get a 1★ copy. Run 8 made Rin 3★, Хохо,
+  Gilgamesh and Керидра 2★ from one strategy. Free bench slots first.
+- Wish trials (Грааль судьбы 2+: Rin, Gilgamesh, Saber): «Купите 12 опыта» is free value; «потеряйте 10 HP за 2 битвы»
+  pays 20 free rerolls: `roll` uses free rerolls past `HSR_FLOOR` (read from the shop's refresh button).
 - Strategies that paid off: «Повышение боевой мощи» (2★ cost-1 carry that grows every node), «Движение звёзд»
   (a deployed cost-1 unit is 3★ in every fight), «Оптовый торговец оружием» (one simple item of each type after the
   next boss: ~9 items), «Достаточный капитал+» (+45 gold in plane 3: levels for more bond slots), «Бесплатный обед»
