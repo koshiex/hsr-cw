@@ -11,6 +11,7 @@ from screen import (SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_
                     TWO_CARD_DIALOGS, grab_view, report, state)
 
 EXPERT_CARD_Y = 200
+CONTRACT_CARD_Y = 240
 SUPPLY_CARD_Y = 450
 CHEST_Y = 200
 PREP_BANNER_S = 1.8
@@ -76,6 +77,14 @@ def cmd_expert(card: str) -> None:
     report()
 
 
+def cmd_contract(card: str) -> None:
+    """«Контракт стоимостью N» (contract on the bench): one tap on card 1-4 takes that character."""
+    require("contract")
+    x = parse.CARD_COLUMNS["contract"][card_index(card, 4)]
+    d.run(f"tap {x},{CONTRACT_CARD_Y}; wait 2")
+    report()
+
+
 def cmd_supply(card: str) -> None:
     """«Этап снабжения»: take package N (character + item) of the 4 or 5 shown and confirm."""
     view = require("supply")
@@ -135,4 +144,5 @@ def cmd_chest(card: str) -> None:
 COMMANDS = {
     "read": cmd_read, "pick": cmd_pick, "expert": cmd_expert, "supply": cmd_supply,
     "encounter": cmd_encounter, "select": cmd_select, "chest": cmd_chest, "choose": cmd_choose,
+    "contract": cmd_contract,
 }

@@ -27,7 +27,7 @@ UNKNOWN_TEXT_LINES = 12
 NEXT_STEP = {
     "menu": "hsr start", "mode": "hsr start", "difficulty": "hsr start", "resume": "hsr start",
     "choice": "hsr pick N", "supply": "hsr supply N", "encounter": "hsr encounter 1|2", "expert": "hsr expert N",
-    "chest": "hsr chest N", "companion": "hsr select [N]", "festivities": "hsr select [N]",
+    "chest": "hsr chest N", "contract": "hsr contract N", "companion": "hsr select [N]", "festivities": "hsr select [N]",
     "board": "hsr prep [MAX NAME...] / sell / place / craft / fight", "shop": "hsr roll / buy, then hsr fight",
     "notfull": "deploy more units (any board command cancels the warning), or HSR_FORCE=1 hsr fight",
     "result": "hsr cont", "stagemap": "hsr cont", "preview": "hsr cont", "invasion": "hsr cont",

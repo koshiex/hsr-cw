@@ -24,6 +24,7 @@ Decisions:
   hsr select [N [M]]        bond dialog with «Выбрать» (companion, festivities): keep pick, or card N (of M);
                             board commands decide it themselves (keep the pick, else card 1)
   hsr chest N               take item 1-4 in an open equipment chest
+  hsr contract N            «Контракт стоимостью N» from a bench token: take character 1-4
   hsr choose 1|2            two-card dialogs: Silver Wolf 999 hack («Я стану дизайнером игр»), wish trial
                             («Испытания желаний», Грааль судьбы)
 

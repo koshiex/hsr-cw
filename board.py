@@ -523,10 +523,10 @@ def open_chests(prefs: tuple[str, ...]) -> int:
         d.run(f"tap {labels[0][0]:.0f},{labels[0][1] - CHEST_LABEL_TO_CARD_DY:.0f}; wait 2")
         view = grab_view()
         current = state(view)
-        if current == "expert":
-            for i, texts in enumerate(parse.dialog_cards("expert", ocr.view_text(view)), 1):
+        if current in ("expert", "contract"):
+            for i, texts in enumerate(parse.dialog_cards(current, ocr.view_text(view)), 1):
                 print(f"  {i}: {' | '.join(texts)}")
-            sys.exit("a token opened «Приглашение эксперта»: choose with hsr expert N")
+            sys.exit(f"a bench token opened «{current}»: choose with hsr {current} N")
         if current != "chest":
             sys.exit(f"chest did not open, screen {current}: {d.save_view(view, 'stuck')} (hsr look)")
         names = parse.chest_names(ocr.view_text(view))

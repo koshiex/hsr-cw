@@ -12,7 +12,7 @@ import screen
 
 EXPECTED_STATES = {
     "battle": "battle", "battle_cutscene": "battle", "board6": "board", "bondlink": "bondlink", "board7": "board", "chest": "chest",
-    "choice": "choice", "companion": "companion", "databank": "databank", "difficulty": "difficulty",
+    "choice": "choice", "companion": "companion", "contract": "contract", "databank": "databank", "difficulty": "difficulty",
     "encounter": "encounter", "expert": "expert", "final": "final", "final_lost": "final", "invasion": "invasion", "loot": "loot",
     "menu": "menu", "missions": "missions", "notfull": "notfull", "promo": "promo", "rankprogress": "rankprogress",
     "rankup": "rankup", "result": "result", "resume": "resume", "shop": "shop", "stats": "stats",

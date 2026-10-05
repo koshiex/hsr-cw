@@ -9,7 +9,7 @@ import ocr
 import parse
 
 BOARD_STATES = ("board", "shop")
-CARD_DIALOGS = ("choice", "supply", "encounter", "expert", "chest")
+CARD_DIALOGS = ("choice", "supply", "encounter", "expert", "chest", "contract")
 SELECT_DIALOGS = ("companion", "festivities")
 # Two-card choices with «Выбрать»: card centres and the confirm button (view coordinates).
 TWO_CARD_DIALOGS = {

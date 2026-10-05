@@ -10,12 +10,13 @@ CARD_COLUMNS = {
     "expert": (250, 495, 740, 985, 1230),
     "encounter": (433, 967),
     "chest": (430, 695, 958, 1222),
+    "contract": (390, 635, 880, 1125),
 }
 CARD_TEXT_Y0, CARD_TEXT_Y1 = 140, 760
 CARD_HALF_WIDTH = 190
 # The expert dialog leaves the left bond panel (x < 150) visible; other dialogs cover the whole screen.
 CARD_MIN_X = {"expert": 150}
-CARD_MAX_Y = {"expert": 360}
+CARD_MAX_Y = {"expert": 360, "contract": 370}
 MAX_UNITS = 13  # level 10 plus Wealth Gems
 XP_TO_NEXT = {4: 3, 6: 4, 16: 5, 20: 5, 36: 6, 40: 6, 48: 7, 52: 7, 60: 8, 72: 9}  # XP to the next level -> level (A3-A4; 20, 40 at A4-7)
 NODE_TYPES = ("Битва", "Встреча", "Босс", "Награды", "Снабжение", "Стратегия")
