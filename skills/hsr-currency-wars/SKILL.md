@@ -25,6 +25,8 @@ You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next 
 3. `hsr doctor`: device, resolution profile, game in foreground, OCR helper. If `./ocr` is missing: `swiftc -O ocr.swift -o ocr`.
    Then `hsr stream start` (needs `ffmpeg`): live frames in ~0.5 s instead of ~6 s screencaps over Wi-Fi.
    The daemon restarts the 3-minute recording by itself; `hsr stream status` shows the frame age.
+   USB works too (`adb devices` lists the tablet's serial); when Wi-Fi drops, ask for a cable or a new pairing code.
+   After any reconnect: `hsr stream stop; hsr stream start` (the daemon records the old device).
 4. Ask the user to enable Do Not Disturb: banners cover the top bar and make every screen `unknown`.
 5. The user may take the device away mid-run: stop at once; the game keeps the run for `hsr start`.
 
@@ -41,7 +43,7 @@ You decide; the `hsr` CLI acts. `hsr look` tells what is on screen and the next 
 | `notfull` | deploy more units (board commands cancel the warning), or `HSR_FORCE=1 hsr fight` |
 | `result`, `stagemap`, `preview`, `invasion` | `hsr cont` (banners are printed before they are passed) |
 | `final`, rank screens | `fight` says won or LOST; `hsr finish`, then the rewards round (Jade plan) |
-| `hack` (Silver Wolf 999 «Я стану дизайнером игр») | no command yet: tap a card, then «Выбрать» (`hsr do`) |
+| `hack` (Silver Wolf 999 «Я стану дизайнером игр») | no command yet: `hsr do "tap 545,260; wait 0.8; tap 1183,541"` picks card 1 |
 | `battle` | `hsr fight` attaches and waits |
 | `unitpanel` | `hsr back` |
 | `unknown` | read the screenshot, `hsr text` / `hsr find TEXT`, `hsr tap-text TEXT`; add a template |
@@ -66,6 +68,10 @@ Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, readout) → `hsr se
 Slots: `b1`-`b9` bench, `f1`-`f4` «На поле», `o1`-`o6` «Вне поля» (`o7` with Peppy), `e1`-`e6` item column and
 `e7`-`e9` its overflow column. Deployed units (field + off-field) are capped by level; the field holds at most 4;
 the same character cannot be deployed twice (the drag silently does nothing: check `units` in the readout).
+
+Items: tap an item for its tooltip: it lists every recipe that uses it («Список доступного для синтеза»). Verified
+recipes are in rules.md §0. In a unit panel «Рекомендуемая экипировка» → «Синтез» builds a recommended item from
+the column straight onto that unit. Supply characters arrive with their items equipped.
 
 Gold: `roll MAX NAME...` always buys matching cards and verifies each purchase; it rerolls (2 gold) only while gold
 stays at `HSR_FLOOR` (default 50 = max interest). `level N` and `xp` also keep `HSR_FLOOR`. Spend down with
@@ -102,6 +108,13 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - A5 is a big step: HP starts at 80, a 2★ team lost plane 2 with Фаенон (run 6). Run 7 held 100 HP with
   Аглая 2★ from «Повышение боевой мощи», «Движение звёзд» (a cost-1 unit 3★ each fight), all units 2★ by plane 3.
   Фаенон's «Спаситель» copies field bond effects but does not count toward thresholds.
+- A5 encounters: a lost hard encounter (III) cost 60 HP on 3-5 (run 7 dropped from 100 to 40). At A5 take the easy
+  branch unless the board already wins its fights with HP to spare.
+- Strategies that paid off: «Повышение боевой мощи» (2★ cost-1 carry that grows every node), «Движение звёзд»
+  (a deployed cost-1 unit is 3★ in every fight), «Оптовый торговец оружием» (one simple item of each type after the
+  next boss: ~9 items), «Достаточный капитал+» (+45 gold in plane 3: levels for more bond slots), «Бесплатный обед»
+  (11 free rerolls), «Фокус на настоящем» (next purchase becomes 2★: buy a key unit right after), «Бесконечный цикл»
+  (Фаенон copies at each plane), «Пёс Асты!» (Peppy: extra off-field slot).
 - From A4 there are two affixes, from A6 three: read the printed preview/invasion text; meta.md §6 lists affixes that
   justify a restart (no restart command yet).
 
