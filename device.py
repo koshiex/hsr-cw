@@ -74,8 +74,20 @@ def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
     return int(value)
 
 
-def grab() -> Image.Image:
-    """Full-resolution screenshot; screencap is gzipped on the device to halve USB transfer time."""
+_frame: dict[str, Image.Image] = {}
+
+
+def invalidate() -> None:
+    """Any input makes the cached frame stale."""
+    _frame.clear()
+
+
+def grab(fresh: bool = False) -> Image.Image:
+    """Full-resolution screenshot (gzipped on the device). A frame taken after the last input is reused:
+    over Wi-Fi one screenshot costs ~6 s, and a command used to take 3-5 of them without touching anything.
+    Polling loops pass fresh=True."""
+    if not fresh and "img" in _frame:
+        return _frame["img"]
     raw = adb("exec-out", "screencap | gzip -1")
     try:
         data = gzip.decompress(raw)
@@ -87,7 +99,9 @@ def grab() -> Image.Image:
         sys.exit(f"bad screenshot from the device ({width}x{height}, {len(data)} bytes): check `adb devices`")
     WORK.mkdir(parents=True, exist_ok=True)
     SCREEN_FILE.write_text(json.dumps({"width": width, "height": height}))
-    return Image.frombuffer("RGBA", (width, height), data[header:], "raw", "RGBA", 0, 1).convert("RGB")
+    img = Image.frombuffer("RGBA", (width, height), data[header:], "raw", "RGBA", 0, 1).convert("RGB")
+    _frame["img"] = img
+    return img
 
 
 def to_view(img: Image.Image) -> Image.Image:
@@ -159,6 +173,7 @@ def run(script: str) -> None:
 
     def flush() -> None:
         if pending:
+            invalidate()
             waits = sum(float(cmd.split()[1]) for cmd in pending if cmd.startswith("sleep "))
             gestures = sum(int(cmd.split()[-1]) / 1000 for cmd in pending if cmd.startswith("input swipe"))
             adb("shell", "; ".join(pending), timeout=ADB_TIMEOUT_S + waits + gestures + BATCH_SECONDS_PER_ACTION * len(pending))
@@ -198,6 +213,7 @@ def tap(name: str, wait: float = 0.0) -> None:
 
 def back(wait: float = 1.0) -> None:
     """Android BACK closes the top in-game layer (unit panel, tooltip). On a bare screen it opens a menu."""
+    invalidate()
     adb("shell", f"input keyevent 4; sleep {wait}")
 
 
@@ -248,7 +264,7 @@ def wait_until(predicate, timeout: float, interval: float = 1.0) -> Image.Image 
     """Poll screenshots until predicate(view) is true; return the matching view or None."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        view = to_view(grab())
+        view = to_view(grab(fresh=True))
         if predicate(view):
             return view
         time.sleep(interval)

@@ -1,6 +1,9 @@
 """Rewards outside a run: «Ожидаемый доход» missions and «Уровень продвижения»."""
+import re
 import sys
 import time
+
+import numpy as np
 
 import device as d
 import ocr
@@ -12,7 +15,12 @@ MISSION_TAB_X, MISSION_TAB_Y0, MISSION_TAB_STEP = 200, 150, 98
 MISSION_PAGES = 2
 MISSION_SCROLL_FROM, MISSION_SCROLL_TO = "880,780", "880,200"
 CLAIM_MAX_TAPS = 10
-MENU_SCREENS = ("missions", "promo", "databank")
+MENU_SCREENS = ("missions", "promo", "databank", "bondlink", "guide")
+QUEST_ICON_DX = 190  # jade icon relative to the quest text start
+QUEST_DONE_MAX_SAT = 34  # done icons ~27, open ~41-46
+QUEST_MAX_PAGES = 8
+QUEST_SCROLL_FROM, QUEST_SCROLL_TO = "1000,560", "400,560"  # 600 px: every card is fully visible on some page
+LOOT_WAIT_S = 6
 
 
 def to_menu(timeout: float = 30) -> None:
@@ -23,7 +31,7 @@ def to_menu(timeout: float = 30) -> None:
     """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        current = state(grab_view())
+        current = state(grab_view(fresh=True))
         if current == "unknown":
             current = wait_known()
         if current == "menu":
@@ -49,8 +57,8 @@ def claim_visible() -> int:
                    if r[0] > parse.MISSION_STATUS_MIN_X]
         if not buttons:
             break
-        d.run(f"tap {buttons[0][0]:.0f},{buttons[0][1]:.0f}; wait 2")
-        view = grab_view()
+        d.run(f"tap {buttons[0][0]:.0f},{buttons[0][1]:.0f}; wait 1")
+        view = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S) or grab_view()
         if state(view) == "loot":
             print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
             d.save_view(view, f"loot{claimed}")
@@ -75,8 +83,8 @@ def cmd_promo() -> None:
     """Claim every reached «Уровень продвижения» reward: one tap on the first ready reward claims them all."""
     to_menu()
     d.tap("menu_promo", 2.5)
-    d.tap("promo_first", 2)
-    view = grab_view()
+    d.tap("promo_first", 1)
+    view = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S) or grab_view()  # the reward popup animates in
     if state(view) == "loot":
         print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
         print(f"promotion rewards claimed: {d.save_view(view, 'loot_promo')}")
@@ -86,27 +94,77 @@ def cmd_promo() -> None:
     to_menu()
 
 
-def cmd_missions() -> None:
-    """Print missions per tab (OCR): [+] ready to claim, [ ] in progress. Scrolls each list once."""
+MISSION_MARKS = {"Получить": "[+]", "Получено": "[x]", "В процессе": "[ ]"}
+
+
+def cmd_missions(*tabs: str) -> None:
+    """Missions per tab (OCR): [+] ready, [x] claimed, [ ] in progress, [?] status not read.
+    TABS = tab numbers 1-7 (default all); each list is scrolled once."""
+    wanted = [d.to_int(t, "TAB", 1, MISSION_TABS) - 1 for t in tabs] or list(range(MISSION_TABS))
     to_menu()
     d.tap("menu_missions", 2.5)
-    for tab in range(MISSION_TABS):
+    for tab in wanted:
         open_tab(tab)
-        view = grab_view()
         tab_y = MISSION_TAB_Y0 + tab * MISSION_TAB_STEP
-        title = " ".join(r[4] for r in ocr.view_text(view, "ocr_tab")
-                         if r[0] < parse.MISSION_TEXT_X0 and abs(parse.center(r)[1] - tab_y) < 45)
         seen: dict[str, str] = {}
+        title = ""
         for page in range(MISSION_PAGES):
-            for status, text in parse.mission_rows(ocr.view_text(view)):
-                seen.setdefault(text, status)
+            rows = ocr.view_text(grab_view(), "ocr_missions")
+            if page == 0:
+                title = " ".join(r[4] for r in rows
+                                 if r[0] < parse.MISSION_TEXT_X0 and abs(parse.center(r)[1] - tab_y) < 45)
+            for status, text in parse.mission_rows(rows):
+                if seen.get(text, "?") == "?":
+                    seen[text] = status
             if page + 1 < MISSION_PAGES:
                 d.run(f"drag {MISSION_SCROLL_FROM} {MISSION_SCROLL_TO} 600; wait 1.2")
-                view = grab_view()
-        print(f"== {title}")
+        print(f"== {tab + 1}. {title}")
         for text, status in seen.items():
-            print(f"  {'[+]' if status == 'Получить' else '[ ]'} {text}")
+            print(f"  {MISSION_MARKS.get(status, '[?]')} {text}")
     to_menu()
 
 
-COMMANDS = {"claim": cmd_claim, "promo": cmd_promo, "missions": cmd_missions}
+def quest_done(view, quest: parse.BondQuest) -> bool:
+    """A finished quest has its reward icons greyed out under a check mark."""
+    a = np.asarray(view.crop((quest.x + QUEST_ICON_DX, quest.y, quest.x + QUEST_ICON_DX + 55, quest.y + 55)),
+                   dtype=np.int16)
+    return float((a.max(axis=2) - a.min(axis=2)).mean()) < QUEST_DONE_MAX_SAT
+
+
+def scan_bond_tab() -> dict[tuple[str, int, bool], bool]:
+    """Scroll one «Соединение связи» tab to the end; (bond, level, A5) -> done."""
+    found: dict[tuple[str, int, bool], bool] = {}
+    stale = 0
+    for _ in range(QUEST_MAX_PAGES):
+        view = grab_view()
+        new = 0
+        for quest in parse.bond_quests(ocr.view_text(view, "ocr_quests")):
+            key = (quest.bond, quest.level, quest.purple_gold)
+            if key not in found:
+                new += 1
+            found[key] = found.get(key, False) or quest_done(view, quest)
+        stale = stale + 1 if new == 0 else 0
+        if stale >= 2:
+            break
+        d.run(f"drag {QUEST_SCROLL_FROM} {QUEST_SCROLL_TO} 900; wait 1.5")
+    return found
+
+
+def cmd_bondquests(*flags: str) -> None:
+    """«Соединение связи» (20 jade each): open bond-threshold quests of both tabs. --all shows done and A5+ too."""
+    show_all = "--all" in flags
+    to_menu()
+    d.tap("menu_bondlink", 2.5)
+    total = [r[4] for r in ocr.view_text(grab_view(), "ocr_quests") if re.search(r"\d+\s*/\s*\d{3,}", r[4])]
+    for tab, point in (("faction", "bondlink_faction"), ("path", "bondlink_path")):
+        d.tap(point, 2)
+        quests = scan_bond_tab()
+        print(f"== {tab} bonds")
+        for (bond, level, a5), done in sorted(quests.items()):
+            if show_all or not (done or a5):
+                print(f"  {'[x]' if done else '[ ]'} {bond}-{level}{' (A5+)' if a5 else ''}")
+    print(f"jade from bond quests: {total[0] if total else '?'}")
+    to_menu()
+
+
+COMMANDS = {"claim": cmd_claim, "promo": cmd_promo, "missions": cmd_missions, "bondquests": cmd_bondquests}

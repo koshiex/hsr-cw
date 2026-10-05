@@ -124,7 +124,7 @@ def cmd_fight() -> None:
     start_deadline = time.monotonic() + FIGHT_START_TIMEOUT_S
     deadline = time.monotonic() + FIGHT_TIMEOUT_S
     while time.monotonic() < deadline:
-        view = grab_view()
+        view = grab_view(fresh=True)
         current = state(view)
         # Ultimate cutscenes hide the pause icon, so an unknown screen counts as "started"; known dialogs do not.
         started = started or current not in SETTLED_STATES
@@ -168,7 +168,7 @@ def cmd_finish() -> None:
                "summary": "summary_next", "stats": "stats_exit"}
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        view = grab_view()
+        view = grab_view(fresh=True)
         current = state(view)
         if current == "menu":
             report(view)
@@ -193,7 +193,7 @@ def cmd_start() -> None:
                "resume": "resume_continue", "preview": "preview_next", "stagemap": "tap_continue"}
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        view = grab_view()
+        view = grab_view(fresh=True)
         current = state(view)
         if current in RUN_DECISIONS:
             look(view)

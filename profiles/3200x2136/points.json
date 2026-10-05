@@ -322,5 +322,21 @@
  "notfull_confirm": [
   890.0,
   587.0
+ ],
+ "menu_bondlink": [
+  1272.0,
+  410.0
+ ],
+ "bondlink_faction": [
+  573.0,
+  128.0
+ ],
+ "bondlink_path": [
+  826.0,
+  128.0
+ ],
+ "menu_guide": [
+  240.0,
+  240.0
  ]
 }

@@ -19,7 +19,7 @@ CARD_MAX_Y = {"expert": 360}
 MAX_UNITS = 13  # level 10 plus Wealth Gems
 NODE_TYPES = ("Битва", "Встреча", "Босс", "Награды", "Снабжение", "Стратегия")
 SELECT_TEXT_Y0, SELECT_TEXT_Y1, SELECT_HALF_WIDTH = 300, 400, 105
-LOOT_Y0, LOOT_Y1 = 480, 600
+LOOT_Y0, LOOT_Y1 = 380, 700  # one or two rows of rewards between the title and «Нажмите, чтобы закрыть»
 BOND_X0, BOND_X1, BOND_Y0, BOND_Y1 = 84, 115, 115, 650
 BOND_NAME_GAP = 30  # two-line names are ~20 px apart; the next bond's name is ~75 px below
 UNIQUE_BONDS = ("Навигатор", "Спаситель", "Любовь", "Первый игрок", "Верховная хранительница")  # no threshold line
@@ -33,6 +33,10 @@ MISSION_LIST_TOP = 100
 MISSION_TEXT_X0, MISSION_TEXT_X1 = 420, 900
 MISSION_STATUS_MIN_X = 1150
 MISSION_STATUSES = ("В процессе", "Получить", "Получено")
+QUEST_COLUMN_SLACK = 12
+QUEST_TEXT_SPAN = 60
+MISSION_LINE_GAP = 45  # lines of one mission are 24-34 px apart, the next mission starts ~90 px lower
+MISSION_STATUS_REACH = 60
 RESULT_GOLD_MIN_X, RESULT_GOLD_MAX_Y = 1150, 80
 PANEL_MIN_X = 900  # unit panel on the right half of the board
 
@@ -230,15 +234,48 @@ def item_title(rows: list[Row]) -> list[str]:
 
 
 def mission_rows(rows: list[Row]) -> list[tuple[str, str]]:
-    """(status, text) per mission card: text lines go to the status label nearest by height."""
+    """(status, text) per mission card. Cards are split by vertical gaps between text lines (a missed status
+    label must not merge two missions); each card takes the status label nearest to its centre, else "?"."""
     rows = [r for r in rows if r[1] > MISSION_LIST_TOP]
     statuses = [(center(r)[1], r[4]) for r in rows if r[0] > MISSION_STATUS_MIN_X and r[4] in MISSION_STATUSES]
-    cards: dict[float, list[str]] = {y: [] for y, _ in statuses}
-    for row in sorted(rows, key=lambda r: r[1]):
-        if statuses and MISSION_TEXT_X0 < row[0] < MISSION_TEXT_X1:
-            nearest = min(statuses, key=lambda st: abs(st[0] - center(row)[1]))[0]
-            cards[nearest].append(row[4])
-    return [(status, " ".join(cards[y])) for y, status in statuses]
+    lines = sorted((r for r in rows if MISSION_TEXT_X0 < r[0] < MISSION_TEXT_X1), key=lambda r: r[1])
+    groups: list[list[Row]] = []
+    for line in lines:
+        if groups and line[1] - groups[-1][-1][1] <= MISSION_LINE_GAP:
+            groups[-1].append(line)
+        else:
+            groups.append([line])
+    cards = []
+    for group in groups:
+        middle = (group[0][1] + group[-1][1] + group[-1][3]) / 2
+        near = [s for y, s in statuses if abs(y - middle) <= MISSION_STATUS_REACH]
+        status = min(((abs(y - middle), s) for y, s in statuses), default=(0, "?"))[1] if near else "?"
+        cards.append((status, " ".join(r[4] for r in group)))
+    return cards
+
+
+@dataclass(frozen=True)
+class BondQuest:
+    bond: str
+    level: int
+    purple_gold: bool  # «на ранге Фиолетовое золото и выше» (A5+)
+    x: int
+    y: int
+
+
+def bond_quests(rows: list[Row]) -> list[BondQuest]:
+    """«Соединение связи» cards: "Активируйте связь <bond>-<N>" split over 2-4 lines in one column."""
+    starts = [r for r in rows if r[4].startswith("Активир")]
+    quests = []
+    for x, y, w, h, text in starts:
+        lines = [text] + [r[4] for r in sorted(rows, key=lambda r: r[1])
+                          if abs(r[0] - x) <= QUEST_COLUMN_SLACK and y < r[1] <= y + QUEST_TEXT_SPAN
+                          and not r[4].startswith("Активир") and not r[4].isdigit()]
+        full = " ".join(lines)
+        match = re.search(r"связь\s+(.+?)-\s*(\d+)", full)
+        if match:
+            quests.append(BondQuest(match.group(1).strip(), int(match.group(2)), "ранге" in full, x, y))
+    return quests
 
 
 def result_summary(rows: list[Row]) -> str:

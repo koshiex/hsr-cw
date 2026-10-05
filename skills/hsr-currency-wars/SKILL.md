@@ -65,6 +65,14 @@ stays at `HSR_FLOOR` (default 50 = max interest). `level N` and `xp` also keep `
 
 Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text --png FILE` work on saved screenshots.
 
+## Jade plan
+
+- Biggest source: «Соединение связи», 20 jade per bond threshold active **at the moment a run is won**
+  (`hsr bondquests` lists the open ones). Before the final boss (3-7) rearrange the board to light as many open
+  thresholds as possible: sell or bench units that only feed done bonds, deploy ones that complete open bonds.
+- Top two quests per bond also count in Quick game (shorter runs, no rank change); the rest need Standard.
+- After every run: `hsr finish` → `hsr claim` → `hsr promo` → `hsr bondquests`.
+
 ## Decisions that worked (A2-A3, Zero-Sum Game, 4.6)
 
 - Carry: «Химеко: Нова» 3★ with «Огненная буря» + 2 «Высокочастотная бензопила»; «Экипаж экспресса» 4 + «Очки навыков» 4;

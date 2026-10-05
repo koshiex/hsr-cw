@@ -31,8 +31,8 @@ EXTRA_BOX = (995, 525, 1060, 610)  # where the 7th off-field box sits; plain blu
 EXTRA_BOX_BLUE_MARGIN = 40
 
 
-def grab_view() -> Image.Image:
-    return d.to_view(d.grab())
+def grab_view(fresh: bool = False) -> Image.Image:
+    return d.to_view(d.grab(fresh))
 
 
 def view_from(args: tuple[str, ...]) -> tuple[list[str], Image.Image]:

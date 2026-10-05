@@ -199,7 +199,7 @@ def read_gold(img: Image.Image) -> int | None:
         if gold is not None:
             break
         time.sleep(1)  # a star-up animation can cover the counter for a moment after a purchase
-        gold = ocr.gold(d.grab())
+        gold = ocr.gold(d.grab(fresh=True))
     return gold
 
 

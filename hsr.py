@@ -46,9 +46,10 @@ Preparation:
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
 
 Rewards:
-  hsr missions              «Ожидаемый доход» missions per tab ([+] ready, [ ] in progress)
+  hsr missions [TAB ...]    «Ожидаемый доход» missions per tab 1-7: [+] ready, [x] claimed, [ ] in progress
   hsr claim                 claim every finished mission (jade)
   hsr promo                 claim reached «Уровень продвижения» rewards
+  hsr bondquests [--all]    «Соединение связи»: open bond-threshold quests (20 jade each, final board counts)
 
 Screen and device:
   hsr text [X Y W H] [--png FILE]   OCR text boxes of the screen (or a saved screenshot), optional region
