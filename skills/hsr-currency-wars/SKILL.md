@@ -92,8 +92,10 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 - Once per season, and when the currency grows: `hsr perks` (seasonal advantage tree; permanent tree with
   `hsr perks permanent`). The weekly 18000 points pay 225 jade and a Star Rail Pass.
 - Guide (Руководство) tasks need the tracking features: `hsr track bond NAME` twice for «2 связи одновременно».
-  For «синтезируйте 5 продвинутых» `hsr track items SLOT` alone was not enough: progress stayed 3/5 after plain
-  crafts and after «Синтез» in the recommended-equipment panel. Open question; check the guide after a run.
+  For «синтезируйте 5 продвинутых»: `hsr track items SLOT`, then wait for the hint at the top right (two simple
+  items = tracked item → unit portrait, ✓ and «Отменить»). Only ✓ there counts (3/5 → 4/5); plain crafts and
+  «Синтез» in the recommended panel did not. Tracking switches off when that unit's three slots are full: track
+  another unit then. While the hint is open it covers the top of the item column.
 
 ## Decisions that worked (A2-A5, Zero-Sum Game, 4.6)
 
