@@ -40,6 +40,8 @@ ITEM_RING_HALVES = range(28, 36)
 ITEM_RING_MIN = 0.25  # share of light-grey pixels on the item tile frame; empty slots score 0
 TOOLTIP_BOX = (900, 110, 1220, 200)  # title area of an item tooltip
 TOOLTIP_MIN_DIFF = 25
+TOOLTIP_RETRY_S = 0.6
+TOOLTIP_CLOSE_S = 1.0
 BOND_LIT = 200
 STREAK_BOX = (1194, 744, 1232, 784)
 CHEST_MAX = 8
@@ -531,21 +533,25 @@ def list_items() -> list[tuple[str, str]]:
     """Tap every item slot e1-e9 and read its tooltip. Frame detection misses some icons (advanced items with
     a "0" counter), so every slot is tried; two empty slots in a row end the scan."""
     ensure_shop(False)
+    # One bare-board baseline: a frame taken right after BACK can still show the closing tooltip.
+    baseline = grab_view()
     found = []
     empty_streak = 0
     for name in [f"e{i}" for i in range(1, 10)]:
-        before = grab_view()
-        d.run(f"tap {slot(name, before)}; wait 1")
+        d.run(f"tap {slot(name, baseline)}; wait 1")
         after = grab_view()
-        if not tooltip_opened(before, after):
+        if not tooltip_opened(baseline, after):
             empty_streak += 1  # nothing opened: no BACK on the bare board (it would open a menu)
             if empty_streak >= 2:
                 break
             continue
         empty_streak = 0
         title = parse.item_title(ocr.view_text(after, "ocr_item"))
+        if not title:  # caught mid slide-in: read a newer frame once
+            time.sleep(TOOLTIP_RETRY_S)
+            title = parse.item_title(ocr.view_text(grab_view(fresh=True), "ocr_item"))
         found.append((name, " / ".join(title[:2]) or "? (tooltip not read)"))
-        d.back(0.8)
+        d.back(TOOLTIP_CLOSE_S)
     close_layers()
     return found
 

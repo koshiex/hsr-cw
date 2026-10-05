@@ -24,6 +24,8 @@ QUEST_BADGE_BOX = (205, -15, 35, 35)  # red «!» on the jade icon, relative to 
 QUEST_BADGE_MIN_RED = 0.1  # badge ~0.22, plain icons 0
 QUEST_MAX_CLAIMS = 6
 LOOT_WAIT_S = 6
+PROMO_BADGE_BAND = (0, 675, 1400, 712)  # the reward row scrolls to the current level: find ready ones by badge
+PROMO_BADGE_TO_CARD_DX, PROMO_CARD_Y = -27, 720
 
 
 def to_menu(timeout: float = 30) -> None:
@@ -82,11 +84,30 @@ def cmd_claim() -> None:
     to_menu()
 
 
+def promo_badges(view) -> list[float]:
+    """x of the red «!» badges on ready rewards (top-right corner of each reward card)."""
+    x0, y0, x1, y1 = PROMO_BADGE_BAND
+    a = np.asarray(view.crop((x0, y0, x1, y1)), dtype=np.int16)
+    cols = np.nonzero(((a[..., 0] > 190) & (a[..., 1] < 80) & (a[..., 2] < 80)).any(axis=0))[0]
+    groups: list[list[int]] = []
+    for c in cols:
+        if groups and c - groups[-1][-1] <= 3:
+            groups[-1].append(int(c))
+        else:
+            groups.append([int(c)])
+    return [x0 + (g[0] + g[-1]) / 2 for g in groups]
+
+
 def cmd_promo() -> None:
     """Claim every reached «Уровень продвижения» reward: one tap on the first ready reward claims them all."""
     to_menu()
     d.tap("menu_promo", 2.5)
-    d.tap("promo_first", 1)
+    badges = promo_badges(grab_view())
+    if not badges:
+        print("no promotion rewards to claim")
+        to_menu()
+        return
+    d.run(f"tap {badges[0] + PROMO_BADGE_TO_CARD_DX:.0f},{PROMO_CARD_Y}; wait 1")
     view = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S) or grab_view()  # the reward popup animates in
     if state(view) == "loot":
         print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))

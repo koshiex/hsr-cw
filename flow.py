@@ -3,6 +3,7 @@ import os
 import sys
 import time
 
+import numpy as np
 from PIL import Image
 
 import board
@@ -20,6 +21,8 @@ FIGHT_ATTACH_WAIT_S = 10
 AUTO_MAX_TAPS = 4
 START_UNKNOWN_BACK_S = 6
 LOOK_SETTLE_S = 8
+FINAL_TITLE_BOX = (300, 100, 1100, 300)
+LOST_GREEN_RATIO = 0.6  # won: green ~0.8 of red (gold), lost: ~0.4 (red)
 UNKNOWN_TEXT_LINES = 12
 NEXT_STEP = {
     "menu": "hsr start", "mode": "hsr start", "difficulty": "hsr start", "resume": "hsr start",
@@ -33,6 +36,12 @@ NEXT_STEP = {
     "missions": "hsr claim / hsr back", "loot": "hsr back", "unknown": "read the screenshot, hsr text, add a template",
 }
 RUN_DECISIONS = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, "notfull", "result", "battle", "invasion")
+
+
+def run_lost(view: Image.Image) -> bool:
+    """The end-of-run screen has the same layout either way: gold for a win, red for «Испытание окончено»."""
+    r, g, _ = np.asarray(view.crop(FINAL_TITLE_BOX), dtype=np.int16).reshape(-1, 3).mean(axis=0)
+    return g < r * LOST_GREEN_RATIO
 
 
 def force_fight() -> bool:
@@ -155,7 +164,10 @@ def cmd_fight() -> None:
             auto_off_seen = 0
         elif current == "final":
             report(view, "final")
-            print("run complete: final boss defeated; next: hsr finish")
+            if run_lost(view):
+                print("run LOST: «Испытание окончено» (HP ran out); next: hsr finish")
+            else:
+                print("run complete: final boss defeated; next: hsr finish")
             return
         elif current == "result":
             d.save_view(view, "result")

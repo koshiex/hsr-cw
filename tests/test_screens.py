@@ -5,6 +5,7 @@ from PIL import Image
 
 from tests.fixtures_env import FIXTURES, fixture
 import board
+import flow
 import parse
 import rewards
 import screen
@@ -12,7 +13,7 @@ import screen
 EXPECTED_STATES = {
     "battle": "battle", "battle_cutscene": "battle", "board6": "board", "bondlink": "bondlink", "board7": "board", "chest": "chest",
     "choice": "choice", "companion": "companion", "databank": "databank", "difficulty": "difficulty",
-    "encounter": "encounter", "expert": "expert", "final": "final", "invasion": "invasion", "loot": "loot",
+    "encounter": "encounter", "expert": "expert", "final": "final", "final_lost": "final", "invasion": "invasion", "loot": "loot",
     "menu": "menu", "missions": "missions", "notfull": "notfull", "promo": "promo", "rankprogress": "rankprogress",
     "rankup": "rankup", "result": "result", "resume": "resume", "shop": "shop", "stats": "stats",
     "summary": "summary", "supply": "supply", "unitpanel": "unitpanel",
@@ -77,6 +78,12 @@ class BoardGeometryTest(unittest.TestCase):
 
     def test_orbs_found_on_a_fresh_board(self):
         self.assertGreater(len(board.find_orbs(fixture("shop"))), 0)
+
+
+class RunEndTest(unittest.TestCase):
+    def test_lost_run_is_told_apart_from_a_win(self):
+        self.assertTrue(flow.run_lost(fixture("final_lost")))
+        self.assertFalse(flow.run_lost(fixture("final")))
 
 
 class BondQuestTest(unittest.TestCase):

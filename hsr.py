@@ -44,12 +44,15 @@ Preparation:
   hsr craft A B             merge item A onto item B; slots (e1-e9) or item names, confirm
   hsr equip ITEM SLOT       equip an item (slot or name) onto a unit
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
+  hsr track bond NAME       track a bond from the bond panel (shop cards get a marker; guide task)
+  hsr track items SLOT      track the unit's recommended equipment (item choices get a marker; guide task)
 
 Rewards:
   hsr missions [TAB ...]    «Ожидаемый доход» missions per tab 1-7: [+] ready, [x] claimed, [ ] in progress
   hsr claim                 claim every finished mission (jade)
   hsr promo                 claim reached «Уровень продвижения» rewards
-  hsr bondquests [--all]    «Соединение связи»: open bond-threshold quests (20 jade each, final board counts)
+  hsr bondquests [--all]    «Соединение связи»: claim finished bond-threshold quests (20 jade each, the board
+                            at the moment of the win counts), list the open ones
 
 Screen and device:
   hsr stream start|stop|status       live h264 frames instead of screencap (Wi-Fi: ~0.5 s instead of ~6 s)
@@ -87,6 +90,7 @@ import parse
 import rewards
 import screen
 import stream
+import track
 
 MDNS_WAIT_S = 3
 
@@ -214,7 +218,8 @@ DEVICE_COMMANDS = {
     "do": d.run, "point": cmd_point, "points": cmd_points, "template": cmd_template,
     "text": cmd_text, "find": cmd_find, "tap-text": cmd_tap_text, "back": cmd_back,
 }
-COMMANDS = {**stream.COMMANDS, **flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **DEVICE_COMMANDS}
+COMMANDS = {**stream.COMMANDS, **flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **track.COMMANDS,
+            **DEVICE_COMMANDS}
 
 
 def usage(name: str) -> str:
