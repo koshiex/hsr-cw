@@ -16,7 +16,7 @@ EXPECTED_STATES = {
     "encounter": "encounter", "expert": "expert", "final": "final", "final_lost": "final", "invasion": "invasion", "loot": "loot",
     "menu": "menu", "missions": "missions", "notfull": "notfull", "promo": "promo", "rankprogress": "rankprogress",
     "rankup": "rankup", "result": "result", "resume": "resume", "shop": "shop", "stats": "stats",
-    "summary": "summary", "supply": "supply", "unitpanel": "unitpanel",
+    "summary": "summary", "supply": "supply", "unitpanel": "unitpanel", "wish": "wish",
 }
 # Hand-labelled from the fixtures: stars per occupied slot, "!" = red position icon (wrong row).
 BOARD_LABELS = {

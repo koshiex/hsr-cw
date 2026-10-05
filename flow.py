@@ -10,7 +10,7 @@ import board
 import device as d
 import ocr
 import parse
-from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES,
+from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES, TWO_CARD_DIALOGS,
                     board_label_visible, ensure_shop, grab_view, is_auto_on, print_banner, report, skip_banners,
                     state, view_from, wait_known)
 
@@ -33,9 +33,11 @@ NEXT_STEP = {
     "result": "hsr cont", "stagemap": "hsr cont", "preview": "hsr cont", "invasion": "hsr cont",
     "final": "hsr finish", "rankprogress": "hsr finish", "rankup": "hsr finish", "summary": "hsr finish",
     "stats": "hsr finish", "unitpanel": "hsr back (or any board command)", "battle": "hsr fight (attaches)",
+    "hack": "hsr choose 1|2", "wish": "hsr choose 1|2",
     "missions": "hsr claim / hsr back", "loot": "hsr back", "weekly": "hsr weekly / hsr back", "unknown": "read the screenshot, hsr text, add a template",
 }
-RUN_DECISIONS = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, "notfull", "result", "battle", "invasion")
+RUN_DECISIONS = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, *TWO_CARD_DIALOGS, "notfull", "result", "battle",
+                 "invasion")
 
 
 def run_lost(view: Image.Image) -> bool:
@@ -62,6 +64,9 @@ def describe(current: str, view: Image.Image) -> list[str]:
         return [f"  {i}: {' | '.join(texts)}" for i, texts in enumerate(parse.dialog_cards(current, rows), 1)]
     if current in SELECT_DIALOGS:
         return [f"  {i}: {' | '.join(texts)}" for i, texts in enumerate(parse.select_cards(rows), 1)]
+    if current in TWO_CARD_DIALOGS:
+        centres = [x for x, _ in TWO_CARD_DIALOGS[current][:2]]
+        return [f"  {i}: {' | '.join(texts)}" for i, texts in enumerate(parse.card_columns(rows, centres), 1)]
     if current == "result":
         return [parse.result_summary(rows)]
     if current == "rankprogress":

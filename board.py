@@ -12,7 +12,7 @@ from PIL import Image
 import device as d
 import ocr
 import parse
-from screen import (SELECT_DIALOGS, close_layers, ensure_shop, grab_view, offfield_slots, report,
+from screen import (SELECT_DIALOGS, TWO_CARD_DIALOGS, close_layers, ensure_shop, grab_view, offfield_slots, report,
                     resolve_select_dialog, slot, slot_xy, state, wait_known)
 
 REFRESH_COST = 2
@@ -379,6 +379,8 @@ def drag_unit(move: str) -> None:
     src, dst = (slot(token, view) for token in move.split(":"))
     d.run(f"drag {src} {dst} 700; wait 0.9")
     dialog = state(grab_view())
+    if dialog in TWO_CARD_DIALOGS:
+        sys.exit(f"{move}: {dialog} dialog opened: hsr look, then hsr choose 1|2")
     if dialog in SELECT_DIALOGS:
         if os.environ.get("HSR_PICK") == "ask":
             sys.exit(f"{move}: {dialog} dialog left open (HSR_PICK=ask): hsr look, then hsr select N")

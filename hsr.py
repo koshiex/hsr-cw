@@ -24,6 +24,8 @@ Decisions:
   hsr select [N [M]]        bond dialog with «Выбрать» (companion, festivities): keep pick, or card N (of M);
                             board commands decide it themselves (keep the pick, else card 1)
   hsr chest N               take item 1-4 in an open equipment chest
+  hsr choose 1|2            two-card dialogs: Silver Wolf 999 hack («Я стану дизайнером игр»), wish trial
+                            («Испытания желаний», Грааль судьбы)
 
 Preparation:
   hsr prep [MAX NAME ...]   orbs, chests, optional roll for NAMES, then the board readout

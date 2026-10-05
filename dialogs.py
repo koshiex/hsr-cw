@@ -7,8 +7,8 @@ from PIL import Image
 import device as d
 import ocr
 import parse
-from screen import (SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_X, SETTLED_STATES, grab_view,
-                    report, state)
+from screen import (SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_X, SETTLED_STATES,
+                    TWO_CARD_DIALOGS, grab_view, report, state)
 
 EXPERT_CARD_Y = 200
 SUPPLY_CARD_Y = 450
@@ -113,6 +113,17 @@ def cmd_select(card: str | None = None, total: str | None = None) -> None:
     settle_and_look()
 
 
+def cmd_choose(card: str) -> None:
+    """Two-card dialogs with «Выбрать»: Silver Wolf 999 hacks (`hack`), Грааль судьбы wish trials (`wish`)."""
+    current = state(grab_view())
+    if current not in TWO_CARD_DIALOGS:
+        sys.exit(f"no two-card dialog open: {current}")
+    first, second, confirm = TWO_CARD_DIALOGS[current]
+    x, y = (first, second)[card_index(card, 2)]
+    d.run(f"tap {x},{y}; wait 0.8; tap {confirm[0]},{confirm[1]}; wait 1.5")
+    settle_and_look()
+
+
 def cmd_chest(card: str) -> None:
     """In an open equipment chest take item 1-4 (`hsr chests` opens and picks automatically)."""
     require("chest")
@@ -123,5 +134,5 @@ def cmd_chest(card: str) -> None:
 
 COMMANDS = {
     "read": cmd_read, "pick": cmd_pick, "expert": cmd_expert, "supply": cmd_supply,
-    "encounter": cmd_encounter, "select": cmd_select, "chest": cmd_chest,
+    "encounter": cmd_encounter, "select": cmd_select, "chest": cmd_chest, "choose": cmd_choose,
 }

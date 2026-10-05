@@ -11,10 +11,15 @@ import parse
 BOARD_STATES = ("board", "shop")
 CARD_DIALOGS = ("choice", "supply", "encounter", "expert", "chest")
 SELECT_DIALOGS = ("companion", "festivities")
+# Two-card choices with «Выбрать»: card centres and the confirm button (view coordinates).
+TWO_CARD_DIALOGS = {
+    "hack": ((545, 260), (1010, 260), (1183, 541)),  # Silver Wolf 999 «Я стану дизайнером игр»
+    "wish": ((448, 300), (1108, 300), (1190, 578)),  # Грааль судьбы «Испытания желаний»
+}
 BANNER_STATES = ("stagemap", "preview", "invasion")
 CONTINUE_ACTIONS = {"result": "result_continue", "stagemap": "tap_continue", "preview": "preview_next",
                     "invasion": "invasion_continue", "final": "result_continue"}
-SETTLED_STATES = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, *BANNER_STATES, "notfull")
+SETTLED_STATES = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, *TWO_CARD_DIALOGS, *BANNER_STATES, "notfull")
 
 SELECT_CENTER_X, SELECT_STEP_X, SELECT_CARD_Y = 778, 217, 230
 PANEL_CLOSE_TRIES = 3
@@ -146,6 +151,9 @@ def close_layers() -> str:
             d.tap(CONTINUE_ACTIONS[current], 2)  # the invasion banner can drop in after the board appears
         elif current in SELECT_DIALOGS:
             resolve_select_dialog(current)
+        elif current in TWO_CARD_DIALOGS:
+            report()
+            sys.exit(f"{current} dialog open: hsr look shows both cards, then hsr choose 1|2")
         elif current == "notfull":
             d.tap("notfull_cancel", 1.5)
         elif current == "unitpanel" or (current == "unknown" and backs == 0):
