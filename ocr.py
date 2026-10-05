@@ -131,8 +131,11 @@ GOLD_INK_MINS = (WHITE_TEXT_MIN, 140)  # the counter is light grey: compressed s
 GOLD_DIGITS_BOX = (1315, 770, 45, 45)  # digits only, without the coin
 LABELLED_FONT_PX = 110
 LABELLED_TEXT_W = 300
+LABELLED_CROP_H = 130
 DARK_TEXT_MAX = 90
-LEVEL_DIGIT_BOX = (97, 760, 52, 46)  # big black level digit in «Покупка опыта»
+LEVEL_DIGIT_BOX = (97, 760, 52, 46)
+FREE_REFRESH_BOX = (1311, 730, 26, 24)  # grey "↻ N" above the gold on the shop button
+FREE_REFRESH_INK_MIN = 95  # big black level digit in «Покупка опыта»
 
 
 def gold(img: Image.Image) -> int | None:
@@ -144,20 +147,27 @@ def gold(img: Image.Image) -> int | None:
     return int(digits) if digits else None
 
 
+def free_refreshes(img: Image.Image) -> int:
+    """Free shop rerolls left (0 when the counter does not read)."""
+    digits = labelled_digits(img, FREE_REFRESH_BOX, "ocr_free", ink_min=FREE_REFRESH_INK_MIN)
+    return int(digits) if digits else 0
+
+
 def dark_text(crop: Image.Image) -> Image.Image:
     """Black digits on a light panel (the level box): keep dark pixels as ink."""
     a = np.asarray(crop.convert("RGB"), dtype=np.int16)
     return Image.fromarray(np.where(a.max(axis=2) < DARK_TEXT_MAX, 0, 255).astype(np.uint8))
 
 
-def labelled_digits(img: Image.Image, box: tuple[int, int, int, int], name: str, dark: bool = False) -> str:
+def labelled_digits(img: Image.Image, box: tuple[int, int, int, int], name: str, dark: bool = False,
+                    ink_min: int = GOLD_INK_MINS[-1]) -> str:
     """Vision skips a lone digit ("9"): print "Gold" before the binarized crop so it reads as one text line."""
     k = img.width / d.VIEW_W
     x, y, w, h = box
     crop = img.crop(tuple(round(v * k) for v in (x, y, x + w, y + h)))
-    up = OCR_TARGET_K / k
+    up = max(OCR_TARGET_K / k, LABELLED_CROP_H / crop.height)  # digits about as tall as the drawn label
     crop = crop.resize((round(crop.width * up), round(crop.height * up)), Image.LANCZOS)
-    ink = dark_text(crop) if dark else white_text(crop, GOLD_INK_MINS[-1])
+    ink = dark_text(crop) if dark else white_text(crop, ink_min)
     font = ImageFont.truetype(LABEL_FONT, LABELLED_FONT_PX)
     sheet = Image.new("L", (ink.width + LABELLED_TEXT_W + 40, ink.height + 40), 255)
     ImageDraw.Draw(sheet).text((20, (sheet.height - LABELLED_FONT_PX) // 2), "Gold", font=font, fill=0)

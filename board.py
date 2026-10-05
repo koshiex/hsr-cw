@@ -276,7 +276,8 @@ def bought_by_gold(slots: list[int], cards: list[tuple[str, str]], before: int |
 def cmd_roll(max_refreshes: str, *names: str) -> None:
     """Buy cards matching NAMES, reroll up to MAX times (2 gold each).
 
-    Matching cards are always bought; a reroll happens only while gold stays at HSR_FLOOR or above (default 50).
+    Matching cards are always bought; a paid reroll happens only while gold stays at HSR_FLOOR or above
+    (default 50). Free rerolls («↻ N» on the shop button) are always used.
     """
     rolls = d.to_int(max_refreshes, "MAX", 0, 100)
     wanted = wanted_names(names, "card")
@@ -299,7 +300,10 @@ def cmd_roll(max_refreshes: str, *names: str) -> None:
             bought += got
             if blocked:
                 break
-        if roll == rolls or gold is None or gold - REFRESH_COST < floor:
+        if roll == rolls:
+            break
+        free = ocr.free_refreshes(img)  # «↻ N» rerolls cost nothing, so the gold floor does not apply
+        if not free and (gold is None or gold - REFRESH_COST < floor):
             break
         d.run("tap refresh; wait 1.2")
     print("bought:", ", ".join(bought) or "nothing")
