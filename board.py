@@ -24,6 +24,7 @@ ROLL_BLIND_LIMIT = 2
 BOND_FLASH_S = 2.0
 GOLD_READ_RETRIES = 3
 LEVEL_MAX_BUYS = 30
+LEVEL_CONFIRM_S = 1.0
 STATUS_RETRIES = 3
 ORB_REGION = (925, 140, 1215, 440)  # orbs float over the whole right half of the board
 ORB_STEP = 4
@@ -366,7 +367,14 @@ def cmd_level(target: str) -> None:
         if current.level is None or current.gold is None:
             sys.exit(f"could not read level/gold after {buys} XP purchases: {current}")
         if current.level >= goal:
-            break
+            time.sleep(LEVEL_CONFIRM_S)  # the XP bar animation can show the next digit for a moment
+            d.invalidate()
+            confirmed = status()
+            if confirmed.level is not None and confirmed.level >= goal:
+                current = confirmed
+                break
+            current = confirmed
+            continue
         if current.gold - XP_COST < floor:
             print(f"stopped at the gold floor {floor} (HSR_FLOOR)")
             break
