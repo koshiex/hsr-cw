@@ -15,7 +15,7 @@ MISSION_TAB_X, MISSION_TAB_Y0, MISSION_TAB_STEP = 200, 150, 98
 MISSION_PAGES = 2
 MISSION_SCROLL_FROM, MISSION_SCROLL_TO = "880,780", "880,200"
 CLAIM_MAX_TAPS = 10
-MENU_SCREENS = ("missions", "promo", "databank", "bondlink", "guide")
+MENU_SCREENS = ("missions", "promo", "databank", "bondlink", "guide", "perks")
 QUEST_ICON_DX = 190  # jade icon relative to the quest text start
 QUEST_DONE_MAX_SAT = 34  # done icons ~27, open ~41-46
 QUEST_MAX_PAGES = 8
@@ -43,6 +43,8 @@ def to_menu(timeout: float = 30) -> None:
             return
         if current == "loot":
             d.tap("loot_close", 2)
+        elif current == "weekly":
+            d.back(1.5)  # a panel over the menu, no back arrow
         elif current in MENU_SCREENS:
             d.tap("menu_back", 2)
         else:
@@ -115,6 +117,25 @@ def cmd_promo() -> None:
         d.tap("loot_close", 1.5)
     else:
         print("no promotion rewards to claim")
+    to_menu()
+
+
+def cmd_weekly() -> None:
+    """«Награды за очки»: weekly point milestones (jade, a Star Rail Pass) under «Очки» on the menu."""
+    to_menu()
+    d.tap("menu_weekly", 2.5)
+    rows = ocr.view_text(grab_view(), "ocr_weekly")
+    points = next((r[4] for r in rows if re.search(r"\d+\s*/\s*18000", r[4])), "?")
+    hits = parse.find(rows, "Получить")
+    if not hits:
+        print(f"weekly points {points}: nothing to claim")
+    else:
+        x, y = parse.center(hits[0])
+        d.run(f"tap {x:.0f},{y:.0f}; wait {LOOT_WAIT_S / 2}")
+        view = grab_view()
+        print(f"weekly points {points}; loot: {parse.loot_text(ocr.view_text(view, 'ocr_loot'))}")
+        d.save_view(view, "loot_weekly")
+        d.tap("loot_close", 1.5)
     to_menu()
 
 
@@ -248,4 +269,5 @@ def cmd_bondquests(*flags: str) -> None:
     to_menu()
 
 
-COMMANDS = {"claim": cmd_claim, "promo": cmd_promo, "missions": cmd_missions, "bondquests": cmd_bondquests}
+COMMANDS = {"claim": cmd_claim, "promo": cmd_promo, "weekly": cmd_weekly, "missions": cmd_missions,
+            "bondquests": cmd_bondquests}

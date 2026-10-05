@@ -33,7 +33,7 @@ NEXT_STEP = {
     "result": "hsr cont", "stagemap": "hsr cont", "preview": "hsr cont", "invasion": "hsr cont",
     "final": "hsr finish", "rankprogress": "hsr finish", "rankup": "hsr finish", "summary": "hsr finish",
     "stats": "hsr finish", "unitpanel": "hsr back (or any board command)", "battle": "hsr fight (attaches)",
-    "missions": "hsr claim / hsr back", "loot": "hsr back", "unknown": "read the screenshot, hsr text, add a template",
+    "missions": "hsr claim / hsr back", "loot": "hsr back", "weekly": "hsr weekly / hsr back", "unknown": "read the screenshot, hsr text, add a template",
 }
 RUN_DECISIONS = (*BOARD_STATES, *CARD_DIALOGS, *SELECT_DIALOGS, "notfull", "result", "battle", "invasion")
 
@@ -210,7 +210,7 @@ def cmd_start() -> None:
     actions = {"menu": "menu_launch", "mode": "mode_standard_go", "difficulty": "difficulty_start",
                "resume": "resume_continue", "preview": "preview_next", "stagemap": "tap_continue",
                "loot": "loot_close"}
-    back_screens = ("missions", "promo", "databank", "bondlink", "guide")
+    back_screens = ("missions", "promo", "databank", "bondlink", "guide", "weekly", "perks")
     deadline = time.monotonic() + 120
     unknown_since = None
     while time.monotonic() < deadline:

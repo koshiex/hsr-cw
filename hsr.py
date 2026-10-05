@@ -53,6 +53,8 @@ Rewards:
   hsr promo                 claim reached «Уровень продвижения» rewards
   hsr bondquests [--all]    «Соединение связи»: claim finished bond-threshold quests (20 jade each, the board
                             at the moment of the win counts), list the open ones
+  hsr weekly                «Награды за очки»: weekly point milestones (225 jade, a Star Rail Pass at 18000)
+  hsr perks [season|permanent]  «Установка преимуществ»: install every affordable advantage
 
 Screen and device:
   hsr stream start|stop|status       live h264 frames instead of screencap (Wi-Fi: ~0.5 s instead of ~6 s)
@@ -90,6 +92,7 @@ import parse
 import rewards
 import screen
 import stream
+import perks
 import track
 
 MDNS_WAIT_S = 3
@@ -218,7 +221,7 @@ DEVICE_COMMANDS = {
     "do": d.run, "point": cmd_point, "points": cmd_points, "template": cmd_template,
     "text": cmd_text, "find": cmd_find, "tap-text": cmd_tap_text, "back": cmd_back,
 }
-COMMANDS = {**stream.COMMANDS, **flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **track.COMMANDS,
+COMMANDS = {**stream.COMMANDS, **flow.COMMANDS, **dialogs.COMMANDS, **board.COMMANDS, **rewards.COMMANDS, **track.COMMANDS, **perks.COMMANDS,
             **DEVICE_COMMANDS}
 
 
