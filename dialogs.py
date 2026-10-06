@@ -12,6 +12,7 @@ from screen import (SELECT_CARD_Y, SELECT_CENTER_X, SELECT_DIALOGS, SELECT_STEP_
 
 EXPERT_CARD_Y = 200
 CONTRACT_CARD_Y = 240
+CONFIRM_MIN_Y = 700  # dialog confirm buttons sit at the bottom
 SUPPLY_CARD_Y = 450
 CHEST_Y = 200
 PREP_BANNER_S = 1.8
@@ -66,11 +67,15 @@ def cmd_pick(card: str) -> None:
     require("choice")
     card_index(card, 3)
     d.run(f"tap card{card}; wait 0.6")
-    # With «Оставшиеся попытки» (environment reroll, from the advantage tree) the button moves right.
-    button = parse.find(ocr.view_text(grab_view(), "ocr_confirm"), "Подтвердить")
-    target = f"{parse.center(button[0])[0]:.0f},{parse.center(button[0])[1]:.0f}" if button else "confirm"
-    d.run(f"tap {target}; wait 2")
+    tap_button("Подтвердить", "confirm")  # moves right with «Оставшиеся попытки» (environment rerolls)
     settle_and_look()
+
+
+def tap_button(text: str, fallback: str) -> None:
+    """Tap the lowest button with TEXT (the confirm button of a dialog), else the saved point."""
+    hits = [r for r in parse.find(ocr.view_text(grab_view(), "ocr_confirm"), text) if r[1] > CONFIRM_MIN_Y]
+    target = f"{parse.center(hits[-1])[0]:.0f},{parse.center(hits[-1])[1]:.0f}" if hits else fallback
+    d.run(f"tap {target}; wait 2")
 
 
 def cmd_expert(card: str) -> None:
@@ -105,7 +110,8 @@ def cmd_encounter(branch: str) -> None:
     """«Узел встреч»: 1 = easy branch (left), 2 = hard branch (right)."""
     require("encounter")
     card_index(branch, 2)
-    d.run(f"tap encounter{branch}; wait 0.6; tap encounter_go; wait 2")
+    d.run(f"tap encounter{branch}; wait 0.6")
+    tap_button("Выбрать", "encounter_go")  # moves right when the advantage tree adds encounter rerolls
     settle_and_look()
 
 
