@@ -91,6 +91,8 @@ turns or gold chasing them. Jade sources, in order: bond quests on the final boa
   Finished quests are not paid until claimed: `hsr bondquests` claims them (red «!» on the jade icon) and lists
   the open ones. Before the final boss (3-7) rearrange the board to light as many open
   thresholds as possible: sell or bench units that only feed done bonds, deploy ones that complete open bonds.
+- At A5+ a lit threshold usually pays twice: the base quest and its «(A5+)» copy (run 12: Belobog 4 + Grail 4 =
+  80 jade). Prefer thresholds that still have both open.
 - Top two quests per bond also count in Quick game (shorter runs, no rank change); the rest need Standard.
 - From Purple Gold (A5) each bond card has a third quest for its top threshold at A5+, and the «Высшая партия»
   missions open: same final-board planning, more jade.
