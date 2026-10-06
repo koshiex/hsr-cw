@@ -82,6 +82,11 @@ Offline (no device): `HSR_PROFILE=3200x2136 hsr look --png FILE` and `hsr text -
 
 ## Jade plan
 
+**Priority: jade and rank only.** Skip trials and tasks that pay no jade (wish trials, «Переплетение связей»,
+most mission tabs, guide tasks without jade): take them only when they come for free on the way. Do not spend
+turns or gold chasing them. Jade sources, in order: bond quests on the final board, chapter rewards of the guide
+(100 each), «Обычное испытание» missions, promotion levels 30/55/…, weekly points.
+
 - Biggest source: «Соединение связи», 20 jade per bond threshold active **at the moment a run is won**.
   Finished quests are not paid until claimed: `hsr bondquests` claims them (red «!» on the jade icon) and lists
   the open ones. Before the final boss (3-7) rearrange the board to light as many open
