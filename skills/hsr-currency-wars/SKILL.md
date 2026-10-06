@@ -120,6 +120,9 @@ turns or gold chasing them. Jade sources, in order: bond quests on the final boa
   Фаенон's «Спаситель» copies field bond effects but does not count toward thresholds.
 - A5 encounters in plane 3: a lost encounter III **and** a lost encounter II both cost 60 HP on 3-5 (runs 7 and
   10). Take encounter I there unless the board wins with HP to spare; a 1★-heavy board then dies on 3-7 (run 10).
+- Lost A5 runs (10, 13) both lost plane-1 fights with 1★ cost-1/2 boards; losses grow per plane (~6, ~12-16, ~20 HP),
+  so an early loss streak is fatal by plane 3. Won runs had a 2★+ core by 1-6 (strategy units, contracts, Acheron 2★
+  from «Осадка талантов»). Buy copies before XP: `level` spends the gold first.
 - Plane-3 boss 3-7 at A5 needs mostly 2★ units with items; level 9 and three 2★ carries were not enough in run 10.
 - «Временный контракт» gives 8 «Проектор сотрудника» for one node: drag one onto a unit of cost ≤3
   (`hsr place 1192,165:f2`, the projector sits left of the furnace) to get a 1★ copy. Run 8 made Rin 3★, Хохо,
@@ -145,6 +148,7 @@ turns or gold chasing them. Jade sources, in order: bond quests on the final boa
 - Read every command's output before the next one. Chaining `fight` right after `supply`/`encounter` skipped
   carry copies in the shop twice. After a dialog: `look`, then shop decisions, then `fight`.
 - «Бесплатное обновление N» on the shop: the next N rerolls cost nothing; gold does not drop.
+- An ore unit with a full bench blocks «К сражению» («Зона подготовки заполнена»); `fight` says so: sell, then fight.
 - «Кость произвольности» needs a unit with three empty item slots («Условия не выполнены» otherwise); it adds two
   random advanced items. «Пробный» on a card only means the account does not own that character (trial build).
 - If adb loses the device mid-fight, `fight` used to watch a frozen stream frame; now stale frames (>20 s) are
