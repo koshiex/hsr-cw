@@ -155,6 +155,9 @@ def cmd_fight() -> None:
         # Ultimate cutscenes hide the pause icon, so an unknown screen counts as "started"; known dialogs do not.
         started = started or current not in SETTLED_STATES
         if not started and time.monotonic() > start_deadline:
+            if parse.find(ocr.view_text(view, "ocr_stuck"), "заполнена"):
+                sys.exit("fight blocked: an ore unit is waiting with a full bench («Зона подготовки заполнена»): "
+                         "hsr sell spares (it drops in), then hsr fight")
             sys.exit(f"fight did not start, screen: {current} {d.save_view(view, 'stuck')}")
         if current == "notfull":
             if force_fight():
