@@ -49,6 +49,7 @@ Preparation:
   hsr unequip SLOT ...      return all items of the units to the item column (wrench)
   hsr track bond NAME       track a bond from the bond panel (shop cards get a marker; guide task)
   hsr track items SLOT      track the unit's recommended equipment (item choices get a marker; guide task)
+  hsr track ok              press ✓ on tracked-synthesis hints (only these count for the guide; fight does it too)
 
 Rewards:
   hsr missions [TAB ...]    «Ожидаемый доход» missions per tab 1-7: [+] ready, [x] claimed, [ ] in progress

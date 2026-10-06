@@ -8,6 +8,7 @@ from PIL import Image
 
 import board
 import device as d
+import track
 import ocr
 import parse
 from screen import (BOARD_STATES, CARD_DIALOGS, CONTINUE_ACTIONS, SELECT_DIALOGS, SETTLED_STATES, TWO_CARD_DIALOGS,
@@ -134,6 +135,9 @@ def begin_fight() -> None:
     ensure_shop(False)  # clears layers; the open shop hides «К сражению»
     if board.find_orbs(grab_view()):
         print(f"ore orbs before the fight: {board.open_orbs()} presses")  # unopened ore is lost gold and items
+    if track.confirm_hints():
+        print("tracked synthesis confirmed (guide task)")
+        ensure_shop(False)
     d.tap("to_battle", 4)
 
 
