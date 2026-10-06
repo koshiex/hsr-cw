@@ -65,7 +65,11 @@ def cmd_pick(card: str) -> None:
     """Investment environment / strategy: card 1-3, then confirm."""
     require("choice")
     card_index(card, 3)
-    d.run(f"tap card{card}; wait 0.6; tap confirm; wait 2")
+    d.run(f"tap card{card}; wait 0.6")
+    # With «Оставшиеся попытки» (environment reroll, from the advantage tree) the button moves right.
+    button = parse.find(ocr.view_text(grab_view(), "ocr_confirm"), "Подтвердить")
+    target = f"{parse.center(button[0])[0]:.0f},{parse.center(button[0])[1]:.0f}" if button else "confirm"
+    d.run(f"tap {target}; wait 2")
     settle_and_look()
 
 
