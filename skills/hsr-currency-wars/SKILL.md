@@ -62,6 +62,9 @@ consumables and units; unopened ore is lost value. The readout prints `ORE ORBS 
 and `fight` presses them before the battle. A full bench blocks unit orbs (`orbs left: N (bench full…)`):
 `hsr sell` spares, open chests (`hsr chests`), then `hsr orbs` again.
 
+**Equip every item.** Items left in the column do nothing; the readout prints `ITEMS N unequipped` while any are
+there. Craft pairs (`hsr craft A B`, recipes in rules.md §0) and `hsr equip NAME SLOT` before each fight.
+
 Prepare a node: `hsr prep MAX NAME...` (orbs, chests, roll, readout) → `hsr sell` spares → `hsr place b5:o2` →
 `hsr craft "Перочинный нож" "Счастливая звезда"` → `hsr equip "Огненная буря" f1` → `hsr level N` → `hsr fight`.
 

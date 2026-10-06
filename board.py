@@ -172,7 +172,9 @@ def board_report(view: Image.Image) -> list[str]:
     status = full_status(view, rows)
     streak = ocr.small_numbers([view.crop(STREAK_BOX)], "ocr_streak")[0] or "?"
     orbs = len(find_orbs(view))
-    lines = [f"{status} | streak {streak}" + (f" | ORE ORBS {orbs}: hsr orbs" if orbs else ""), slots_line(view, rows)]
+    items = len(item_slots(view))
+    lines = [f"{status} | streak {streak}" + (f" | ORE ORBS {orbs}: hsr orbs" if orbs else "")
+             + (f" | ITEMS {items} unequipped: hsr items, craft, equip" if items else ""), slots_line(view, rows)]
     bonds = [bond_line(view, b) for b in parse.bond_rows(rows)]
     lines.append("bonds: " + ("; ".join(bonds) if bonds else "-") + " (panel shows up to 7)")
     return lines
