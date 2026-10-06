@@ -601,12 +601,18 @@ def list_items() -> list[tuple[str, str]]:
             if empty_streak >= 2:
                 break
             continue
-        empty_streak = 0
         title = parse.item_title(ocr.view_text(after, "ocr_item"))
         if not title:  # caught mid slide-in: read a newer frame once
             time.sleep(TOOLTIP_RETRY_S)
             title = parse.item_title(ocr.view_text(grab_view(fresh=True), "ocr_item"))
-        found.append((name, " / ".join(title[:2]) or "? (tooltip not read)"))
+        if not title:
+            # Something else changed on screen (a banner, the rewards bubble): not a tooltip, so no BACK.
+            empty_streak += 1
+            if empty_streak >= 2:
+                break
+            continue
+        empty_streak = 0
+        found.append((name, " / ".join(title[:2])))
         d.back(TOOLTIP_CLOSE_S)
     close_layers()
     return found
