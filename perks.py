@@ -16,6 +16,14 @@ NODES = {
     "permanent": [(205, 452), (378, 310), (518, 452), (378, 593), (658, 310), (728, 452), (658, 593), (868, 310),
                   (973, 452), (868, 593), (1043, 310), (1043, 593), (1288, 452)],
 }
+# The seasonal tree is three screens wide: node centres after each 800 px drag to the left.
+SEASON_PAGES = [
+    [(120, 345), (260, 275), (260, 380), (120, 452), (260, 520), (120, 557), (260, 628), (400, 452), (540, 345),
+     (645, 452), (540, 557), (925, 452), (1065, 345), (1240, 345), (1065, 557), (1240, 557)],
+    [(155, 452), (297, 345), (297, 557), (472, 345), (472, 557), (612, 452), (752, 345), (752, 557), (857, 452),
+     (962, 345), (962, 557), (1172, 452)],
+]
+PAGE_DRAG = "drag 1100,450 300,450 800; wait 1.5"
 PANEL_Y0 = 730  # the selected node's description and «Установить» button
 MAX_PASSES = 6
 
@@ -41,19 +49,23 @@ def cmd_perks(tab: str = "season") -> None:
     d.tap("menu_perks", 2.5)
     d.run(f"tap {TABS[tab][0]},{TABS[tab][1]}; wait 2")
     installed: list[str] = []
-    for _ in range(MAX_PASSES):
-        before = len(installed)
-        for x, y in NODES[tab]:
-            d.run(f"tap {x},{y}; wait 1")
-            title = install_selected()
-            if title:
-                installed.append(title)
-                print(f"installed: {title}")
-        if len(installed) == before:
-            break
+    pages = [NODES[tab]] + (SEASON_PAGES if tab == "season" else [])
+    for page, nodes in enumerate(pages):
+        if page:
+            d.run(PAGE_DRAG)
+        for _ in range(MAX_PASSES):
+            before = len(installed)
+            for x, y in nodes:
+                d.run(f"tap {x},{y}; wait 1")
+                title = install_selected()
+                if title:
+                    installed.append(title)
+                    print(f"installed: {title}")
+            if len(installed) == before:
+                break
     currency = next((r[4] for r in ocr.view_text(grab_view(), "ocr_perks") if r[0] > 1150 and r[1] < 80
                      and r[4].strip().isdigit()), "?")
-    print(f"{len(installed)} installed; currency left {currency} (nodes right of the visible tree are not tried)")
+    print(f"{len(installed)} installed; currency left {currency}")
     to_menu()
 
 
