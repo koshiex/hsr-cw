@@ -134,6 +134,8 @@ turns or gold chasing them. Jade sources, in order: bond quests on the final boa
   pays 20 free rerolls: `roll` uses free rerolls past `HSR_FLOOR` (read from the shop's refresh button).
 - Final-board planning by bond quests works: run 9 (FUA 7 with Ratio off-field, KMM 3 via Topaz from «Наём
   эксперта+» contracts) paid 100 jade in one win. Units in the wrong row still count for bonds.
+- In-run «Руководства» (top bar, 1118,55) lists team guides matched to your units; «Использовать руководство»
+  marks those units in the shop (guide chapter 3 task). The encounter screen also has «К меню подготовки».
 - Strategies that paid off: «Повышение боевой мощи» (2★ cost-1 carry that grows every node), «Движение звёзд»
   (a deployed cost-1 unit is 3★ in every fight), «Оптовый торговец оружием» (one simple item of each type after the
   next boss: ~9 items), «Достаточный капитал+» (+45 gold in plane 3: levels for more bond slots), «Бесплатный обед»
