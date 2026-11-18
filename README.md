@@ -20,6 +20,8 @@ Wi-Fi: `./hsr wifi IP:PORT CODE` with the pairing address and code from the devi
 ./hsr doctor                       # device, resolution, foreground app, OCR helper
 ./hsr start                        # menu -> first decision of a run (or resume)
 ./hsr look                         # what is on screen and the next command
+./hsr observe                      # one JSON observation for agents
+./hsr ready                        # before fighting: items, copies, projector
 ./hsr prep 6 "Химеко: Нова"        # orbs, chests, roll for a card, board status
 ./hsr fight                        # auto-battle, wait for the result, look
 ./hsr                              # full command list
@@ -27,7 +29,9 @@ Wi-Fi: `./hsr wifi IP:PORT CODE` with the pairing address and code from the devi
 
 Coordinates are in screenshot space (1400 px wide). Named points and screen templates live in
 `profiles/<width>x<height>/`; add new ones with `./hsr point` and `./hsr template`.
-Without a device: `HSR_PROFILE=3200x2136 ./hsr look --png screenshot.png`.
+Inspect a saved frame with `./hsr look --png screenshot.png`. If multiple profiles match the image dimensions, select one with `HSR_PROFILE=3200x2136`.
+
+The [agent skill](skills/hsr-currency-wars/SKILL.md) covers the current season, decisions and failure recovery. `./hsr observe --since previous.json` returns changed fields on the same screen. `./hsr history` prints local requests and observed combat results.
 
 ## Layout
 

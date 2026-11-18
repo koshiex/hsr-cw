@@ -382,5 +382,17 @@
  "e18": [
   1186.0,
   572.0
+ ],
+ "coin_tooltip_close": [
+  1157,
+  292
+ ],
+ "tea_meal_confirm": [
+  980,
+  395
+ ],
+ "tea_meal_apply": [
+  1255,
+  412
  ]
 }

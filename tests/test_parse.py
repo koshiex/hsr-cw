@@ -110,6 +110,19 @@ class DialogCardsTest(unittest.TestCase):
 
 
 class ChestAndItemsTest(unittest.TestCase):
+    def test_chest_names_in_47_layout(self):
+        rows = [
+            (286, 280, 152, 20, "Броня массового"),
+            (553, 290, 150, 22, "Цветок жизни"),
+            (805, 290, 175, 26, "Эфирное сверло"),
+            (1078, 290, 159, 23, "Пистолет мира"),
+            (302, 304, 122, 20, "производства"),
+        ]
+        self.assertEqual(
+            parse.chest_names(rows),
+            ["Броня массового производства", "Цветок жизни", "Эфирное сверло", "Пистолет мира"],
+        )
+
     def test_two_line_chest_name_is_joined(self):
         rows = [row(337, 250, "Перочинный нож", 183), row(889, 241, "Броня массового", 138),
                 row(903, 266, "производства", 111), row(364, 297, "Подробнее")]

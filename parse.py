@@ -121,7 +121,9 @@ def board_status(rows: list[Row]) -> BoardStatus:
     xp_match = re.search(r"(\d+/\d+)", level_text)
     gold = first_int(r[4] for r in rows if in_box(r, 1280, 760, 1380, 820))
     interest = first_int(r[4] for r in rows if in_box(r, 1270, 715, 1340, 760))  # "G 4" above the gold
-    hp = first_int(r[4] for r in rows if in_box(r, 980, 35, 1070, 80))
+    health = {int(m[1]) for r in rows if in_box(r, 980, 35, 1070, 80)
+              if (m := re.fullmatch(r'\D*(\d+)\s*', r[4]))}
+    hp = health.pop() if len(health) == 1 else None
     difficulty = first_int(r[4] for r in rows if in_box(r, 90, 40, 180, 90))  # number on the rank badge
     node = next((m.group(1) for r in rows if in_box(r, 300, 35, 460, 85) for m in [re.search(r"(\d-\d)", r[4])] if m),
                 None)
@@ -226,14 +228,20 @@ def dialog_cards(state: str, rows: list[Row]) -> list[list[str]] | None:
 
 def chest_names(rows: list[Row]) -> list[str]:
     """Item names of the 4 chest cards; two-line names are joined."""
-    names = [""] * CHEST_CARDS
-    for row in sorted(rows, key=lambda r: r[1]):
-        x, y, w, h, text = row
-        if CHEST_NAME_Y0 < y < CHEST_NAME_Y1 and x > CHEST_NAME_MIN_X and "Подробнее" not in text:
-            column = round((center(row)[0] - CHEST_FIRST_X) / CHEST_STEP_X)
-            if 0 <= column < CHEST_CARDS:
-                names[column] = f"{names[column]} {text}".strip()
-    return names
+    candidates = []
+    for first_x, y0, y1, min_x in (
+        (CHEST_FIRST_X, CHEST_NAME_Y0, CHEST_NAME_Y1, CHEST_NAME_MIN_X),
+        (365, 277, 328, 245),  # «Ящик с простым вооружением» (4.7)
+    ):
+        names = [""] * CHEST_CARDS
+        for row in sorted(rows, key=lambda r: r[1]):
+            x, y, _, _, text = row
+            if y0 < y < y1 and x > min_x and "Подробнее" not in text:
+                column = round((center(row)[0] - first_x) / CHEST_STEP_X)
+                if 0 <= column < CHEST_CARDS:
+                    names[column] = f"{names[column]} {text}".strip()
+        candidates.append(names)
+    return max(candidates, key=lambda names: sum(bool(name) for name in names))
 
 
 def item_title(rows: list[Row]) -> list[str]:
@@ -291,6 +299,20 @@ def bond_quests(rows: list[Row]) -> list[BondQuest]:
     return quests
 
 
+def result_node_hp(rows: list[Row]) -> tuple[str | None, int | None]:
+    nodes = {m[1] for r in rows for m in re.finditer(r'\b([1-9]-[1-9])\b', r[4])}
+    hp = set()
+    for x, y, w, h, text in rows:
+        label = re.search(r'[НH][РP]\s+команды\b', text, re.IGNORECASE)
+        if not label:
+            continue
+        tail = text[label.end():].strip(' :').replace('−', '-').replace('–', '-')
+        candidates = [tail] if tail else [r[4].strip().replace('−', '-').replace('–', '-') for r in rows
+                                          if x + w - 8 <= r[0] <= x + w + 90 and abs(r[1] - y) <= h * 0.6]
+        hp.update(int(s) for s in candidates if re.fullmatch(r'[+-]?\d+', s))
+    return nodes.pop() if len(nodes) == 1 else None, hp.pop() if len(hp) == 1 else None
+
+
 def result_summary(rows: list[Row]) -> str:
     """One line from the node result: won/lost, node, win streak, team HP, gold after the fight.
 
@@ -298,12 +320,21 @@ def result_summary(rows: list[Row]) -> str:
     """
     text = " ".join(r[4] for r in rows)
     outcome = "LOST" if "окончено" in text else "WON" if "завершено" in text else "?"
-    node = re.search(r"\b(\d-\d)\b", text)
+    node, hp = result_node_hp(rows)
     streak = re.search(r"[×x]\s?(\d+)", text)
-    hp = re.search(r"[НH]Р команды\s*(\d+)", text)
     gold = [t for x, y, w, h, t in rows if x > RESULT_GOLD_MIN_X and y < RESULT_GOLD_MAX_Y and t.isdigit()]
-    return (f"{outcome} node {node.group(1) if node else '?'} streak x{streak.group(1) if streak else '?'} "
-            f"HP {hp.group(1) if hp else '?'} gold {gold[0] if gold else '?'}")
+    return (f"{outcome} node {node or '?'} streak x{streak.group(1) if streak else '?'} "
+            f"HP {hp if hp is not None else '?'} gold {gold[0] if gold else '?'}")
+
+
+def result_damage(rows: list[Row]) -> list[str | None]:
+    """Read three amounts from the result card, preserving unknown and zero separately."""
+    values = []
+    for top in (550, 620, 690):
+        candidates = [t for x, y, w, h, t in rows if 910 <= x <= 960 and top - 8 <= y <= top + 16]
+        amount = next((t for t in candidates if re.fullmatch(r"\d[\d\s.,]*(?:тыс\.?|млн|млрд)?", t)), None)
+        values.append(amount)
+    return values
 
 
 def select_cards(rows: list[Row]) -> list[list[str]]:

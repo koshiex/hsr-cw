@@ -1,5 +1,8 @@
 """Screen detection and board geometry on saved screenshots. No device, no OCR binary."""
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -11,6 +14,10 @@ import rewards
 import screen
 
 EXPECTED_STATES = {
+    "final47": "final",
+    "lead_pending47": "board",
+    "armor_details47": "armor_details",
+    "orbs47": "board", "orb_blocked47": "board", "menu47": "menu", "board47": "board", "protagonist47": "protagonist", "coin_tooltip47": "coin_tooltip",
     "battle": "battle", "battle_cutscene": "battle", "board6": "board", "bondlink": "bondlink", "board7": "board", "chest": "chest",
     "choice": "choice", "companion": "companion", "contract": "contract", "databank": "databank", "difficulty": "difficulty",
     "encounter": "encounter", "expert": "expert", "final": "final", "final_lost": "final", "invasion": "invasion", "loot": "loot",
@@ -21,7 +28,7 @@ EXPECTED_STATES = {
 # Hand-labelled from the fixtures: stars per occupied slot, "!" = red position icon (wrong row).
 BOARD_LABELS = {
     "board6": "f1:1 f2:1! f3:2 f4:1 o1:2 o2:2 b1:1 b2:1 b8:1 b9:1",
-    "board7": "f1:1 f2:1 f3:2 f4:1 o1:1 o2:1! o7:0 b1:1 b5:1",
+    "board7": "f1:1 f2:1 f3:2 f4:1 o1:1 o2:1! o7:? b1:1 b5:1",
 }
 
 
@@ -41,6 +48,26 @@ class StateTest(unittest.TestCase):
 
     def test_black_screen_is_unknown(self):
         self.assertEqual(screen.state(Image.new("RGB", (1400, 934), "black")), "unknown")
+
+    def test_a3_final_victory_on_fresh_patch(self):
+        self.assertFalse(flow.run_lost(fixture("final47")))
+
+    def test_47_board_label_is_visible(self):
+        self.assertTrue(screen.board_label_visible(fixture("board47")))
+
+    def test_advanced_chest_over_visible_launch_button_keeps_fight_from_tapping(self):
+        with Image.open(FIXTURES.parent / "season47" / "advanced-chest.png") as view:
+            self.assertTrue(screen.board_label_visible(view))
+            self.assertEqual(screen.launch_button(view), "battle")
+            self.assertEqual(screen.state(view), "chest")
+            output = StringIO()
+            with patch("flow.grab_view", return_value=view), patch("device.save_view", return_value="fixture"), \
+                    patch("ocr.view_text", return_value=[]), patch("device.adb", side_effect=AssertionError("offline")), \
+                    patch("device.tap") as tap, patch("device.run") as run, redirect_stdout(output):
+                flow.cmd_fight()
+            tap.assert_not_called()
+            run.assert_not_called()
+            self.assertIn("next: hsr chest N", output.getvalue())
 
     def test_board_with_covered_shop_button_is_not_board(self):
         """An overlay without its own template must not pass as the board (the shop tap would hit «Продать»)."""
@@ -65,7 +92,7 @@ class BoardGeometryTest(unittest.TestCase):
             found = []
             for token in board.slot_tokens("all", view):
                 if board.occupied(view, token):
-                    found.append(f"{token}:{board.stars(view, token)}{'!' if board.misplaced(view, token) else ''}")
+                    found.append(f"{token}:{board.stars(view, token) or '?'}{'!' if board.misplaced(view, token) else ''}")
             with self.subTest(name=name):
                 self.assertEqual(" ".join(found), labels)
 
@@ -76,8 +103,27 @@ class BoardGeometryTest(unittest.TestCase):
     def test_no_orbs_on_a_cleared_board(self):
         self.assertEqual(board.find_orbs(fixture("board6")), [])
 
+    def test_full_bench_banner_during_ore_collection(self):
+        self.assertTrue(board.ore_bench_full(fixture("orb_blocked47")))
+        self.assertFalse(board.ore_bench_full(fixture("orbs47")))
+
+    def test_orb_below_extra_item_columns(self):
+        orbs = board.find_orbs(fixture("orbs47"))
+        self.assertEqual(len(orbs), 1)
+        x, y = orbs[0]
+        self.assertAlmostEqual(x, 1156, delta=10)
+        self.assertAlmostEqual(y, 350, delta=10)
+
     def test_orbs_found_on_a_fresh_board(self):
         self.assertGreater(len(board.find_orbs(fixture("shop"))), 0)
+
+
+class PurchaseVerificationTest(unittest.TestCase):
+    def test_unreadable_gold_does_not_confirm_a_purchase(self):
+        self.assertEqual(board.bought_by_gold([1], [("Светлячок", "2")], 12, None), [])
+
+    def test_unreadable_price_does_not_confirm_a_purchase(self):
+        self.assertEqual(board.bought_by_gold([1], [("Светлячок", "?")], 12, 10), [])
 
 
 class RunEndTest(unittest.TestCase):

@@ -6,9 +6,8 @@ import time
 import numpy as np
 
 import device as d
-import ocr
 import parse
-from screen import grab_view, state, wait_known
+from screen import game_text, grab_view, state, wait_known
 
 MISSION_TABS = 7
 MISSION_TAB_X, MISSION_TAB_Y0, MISSION_TAB_STEP = 200, 150, 98
@@ -60,14 +59,14 @@ def claim_visible() -> int:
     """Tap every «Получить» button on the open missions tab; one tap can claim several rows."""
     claimed = 0
     for _ in range(CLAIM_MAX_TAPS):
-        buttons = [parse.center(r) for r in parse.find(ocr.view_text(grab_view()), "Получить")
+        buttons = [parse.center(r) for r in parse.find(game_text(grab_view()), "Получить")
                    if r[0] > parse.MISSION_STATUS_MIN_X]
         if not buttons:
             break
         d.run(f"tap {buttons[0][0]:.0f},{buttons[0][1]:.0f}; wait 1")
         view = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S) or grab_view()
         if state(view) == "loot":
-            print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
+            print("loot:", parse.loot_text(game_text(view, "ocr_loot")))
             d.save_view(view, f"loot{claimed}")
             d.tap("loot_close", 1.5)
         claimed += 1
@@ -112,7 +111,7 @@ def cmd_promo() -> None:
     d.run(f"tap {badges[0] + PROMO_BADGE_TO_CARD_DX:.0f},{PROMO_CARD_Y}; wait 1")
     view = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S) or grab_view()  # the reward popup animates in
     if state(view) == "loot":
-        print("loot:", parse.loot_text(ocr.view_text(view, "ocr_loot")))
+        print("loot:", parse.loot_text(game_text(view, "ocr_loot")))
         print(f"promotion rewards claimed: {d.save_view(view, 'loot_promo')}")
         d.tap("loot_close", 1.5)
     else:
@@ -124,7 +123,7 @@ def cmd_weekly() -> None:
     """«Награды за очки»: weekly point milestones (jade, a Star Rail Pass) under «Очки» on the menu."""
     to_menu()
     d.tap("menu_weekly", 2.5)
-    rows = ocr.view_text(grab_view(), "ocr_weekly")
+    rows = game_text(grab_view(), "ocr_weekly")
     points = next((r[4] for r in rows if re.search(r"\d+\s*/\s*18000", r[4])), "?")
     hits = parse.find(rows, "Получить")
     if not hits:
@@ -133,7 +132,7 @@ def cmd_weekly() -> None:
         x, y = parse.center(hits[0])
         d.run(f"tap {x:.0f},{y:.0f}; wait {LOOT_WAIT_S / 2}")
         view = grab_view()
-        print(f"weekly points {points}; loot: {parse.loot_text(ocr.view_text(view, 'ocr_loot'))}")
+        print(f"weekly points {points}; loot: {parse.loot_text(game_text(view, 'ocr_loot'))}")
         d.save_view(view, "loot_weekly")
         d.tap("loot_close", 1.5)
     to_menu()
@@ -174,7 +173,7 @@ def cmd_missions(*tabs: str) -> None:
         title = ""
         for page in range(MISSION_PAGES):
             view = grab_view()
-            rows = ocr.view_text(view, "ocr_missions")
+            rows = game_text(view, "ocr_missions")
             if page == 0:
                 title = " ".join(r[4] for r in rows
                                  if r[0] < parse.MISSION_TEXT_X0 and abs(parse.center(r)[1] - tab_y) < 45)
@@ -217,7 +216,7 @@ def claim_ready_quests() -> list[parse.BondQuest]:
     """Claim the visible finished quests (one tap claims a whole card); return the quests left on the page."""
     for _ in range(QUEST_MAX_CLAIMS):
         view = grab_view()
-        quests = parse.bond_quests(ocr.view_text(view, "ocr_quests"))
+        quests = parse.bond_quests(game_text(view, "ocr_quests"))
         ready = [q for q in quests if quest_claimable(view, q)]
         if not ready:
             return quests
@@ -226,9 +225,9 @@ def claim_ready_quests() -> list[parse.BondQuest]:
         loot = d.wait_until(lambda v: state(v) == "loot", LOOT_WAIT_S)
         if loot is None:
             sys.exit(f"bond quest reward did not open: {d.save_view(grab_view(), 'stuck')}")
-        print(f"claimed {quest.bond}: {parse.loot_text(ocr.view_text(loot, 'ocr_loot'))}")
+        print(f"claimed {quest.bond}: {parse.loot_text(game_text(loot, 'ocr_loot'))}")
         d.tap("loot_close", 1.5)
-    return parse.bond_quests(ocr.view_text(grab_view(), "ocr_quests"))
+    return parse.bond_quests(game_text(grab_view(), "ocr_quests"))
 
 
 def scan_bond_tab() -> dict[tuple[str, int, bool], bool]:
@@ -264,7 +263,7 @@ def cmd_bondquests(*flags: str) -> None:
         for (bond, level, a5), done in sorted(quests.items()):
             if show_all or not (done or a5):
                 print(f"  {'[x]' if done else '[ ]'} {bond}-{level}{' (A5+)' if a5 else ''}")
-    total = [r[4] for r in ocr.view_text(grab_view(), "ocr_quests") if re.search(r"\d+\s*/\s*\d{3,}", r[4])]
+    total = [r[4] for r in game_text(grab_view(), "ocr_quests") if re.search(r"\d+\s*/\s*\d{3,}", r[4])]
     print(f"jade from bond quests: {total[0] if total else '?'}")
     to_menu()
 

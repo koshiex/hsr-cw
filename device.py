@@ -1,5 +1,9 @@
 """Device layer: adb screenshots, input batches, named points and screen templates."""
+import contextlib
+from contextvars import ContextVar
+import fcntl
 import gzip
+import hashlib
 import json
 import os
 import struct
@@ -78,14 +82,48 @@ def to_int(value: str, name: str, low: int = 0, high: int = 10_000) -> int:
     return int(value)
 
 
-_frame: dict[str, Image.Image] = {}
+_frame: dict[tuple[str, float], Image.Image] = {}
 _last_input = [0.0]
 
 
 def invalidate() -> None:
-    """Any input makes the cached frame stale."""
+    """Discard the local frame (also used after passive transitions)."""
     _frame.clear()
-    _last_input[0] = time.time()
+    _last_input[0] = time.monotonic()
+
+
+def input_marker() -> Path:
+    key = hashlib.sha256(serial().encode()).hexdigest()[:16]
+    return work_path(f"input-{key}.time")
+
+
+def input_epoch() -> float:
+    """Last completed input, including other hsr CLI processes controlling this device."""
+    try:
+        with input_marker().open("r") as marker:
+            fcntl.flock(marker, fcntl.LOCK_SH)
+            stamp = float(marker.read())
+            return max(_last_input[0], stamp if 0 <= stamp <= time.monotonic() else 0)
+    except (FileNotFoundError, ValueError):
+        return _last_input[0]
+
+
+@contextlib.contextmanager
+def input_batch():
+    """A reader waiting on an input batch must see its completion time, including the final gesture."""
+    with input_marker().open("a+") as marker:
+        fcntl.flock(marker, fcntl.LOCK_EX)
+        def mark():
+            invalidate()
+            marker.seek(0)
+            marker.truncate()
+            marker.write(str(_last_input[0]))
+            marker.flush()
+        mark()
+        try:
+            yield
+        finally:
+            mark()
 
 
 def grab(fresh: bool = False) -> Image.Image:
@@ -95,16 +133,34 @@ def grab(fresh: bool = False) -> Image.Image:
     screencap, gzipped on the device (~1.5 s over USB, ~6 s over Wi-Fi). Stream frames are smaller than
     the device: every caller scales by img.width / VIEW_W, and input scaling uses the recorded device size.
     """
-    if not fresh and "img" in _frame:
-        return _frame["img"]
-    if not os.environ.get("HSR_NO_STREAM"):
-        import stream  # optional fast path; imported lazily to keep device.py standalone
-        live = stream.latest(after=_last_input[0] + stream.SETTLE_AFTER_INPUT_S)
-        if live is not None and not fresh:
-            live = stream.settled(live)  # frames are cheap: wait out slide-in animations (shop, panels)
-            _frame["img"] = live  # only settled frames are reused; polling frames may be mid-animation
-        if live is not None:
-            return live
+    for _ in range(3):
+        epoch = input_epoch()
+        key = (serial(), epoch)
+        if not fresh and key in _frame:
+            return _frame[key]
+        img = None
+        if not os.environ.get("HSR_NO_STREAM"):
+            import stream
+            minimum = epoch + stream.SETTLE_AFTER_INPUT_S
+            if fresh:
+                minimum = max(minimum, time.monotonic())
+            img = stream.latest(after=minimum)
+            if img is not None and not fresh:
+                img = stream.settled(img)
+        streamed = img is not None
+        if img is None:
+            img = screencap()
+        if input_epoch() == epoch:
+            _frame.clear()
+            if not streamed or not fresh:
+                _frame[key] = img
+            return img
+    sys.exit("device input changed during three captures: wait for the active command to finish")
+
+
+def screencap() -> Image.Image:
+    """Capture the native screen directly and atomically publish the dimensions for this device."""
+    started = time.monotonic()
     raw = adb("exec-out", "screencap | gzip -1")
     try:
         data = gzip.decompress(raw)
@@ -112,12 +168,14 @@ def grab(fresh: bool = False) -> Image.Image:
     except (OSError, EOFError, struct.error):
         sys.exit(f"no screenshot from the device ({len(raw)} bytes): check `adb devices` and that the screen is on")
     header = len(data) - width * height * 4
-    if not width or not height or header < 0:
+    if not width or not height or header not in (12, 16):
         sys.exit(f"bad screenshot from the device ({width}x{height}, {len(data)} bytes): check `adb devices`")
     WORK.mkdir(parents=True, exist_ok=True)
-    SCREEN_FILE.write_text(json.dumps({"width": width, "height": height}))
+    tmp = SCREEN_FILE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({"serial": serial(), "width": width, "height": height}))
+    os.replace(tmp, SCREEN_FILE)
     img = Image.frombuffer("RGBA", (width, height), data[header:], "raw", "RGBA", 0, 1).convert("RGB")
-    _frame["img"] = img
+    img.info.update(capture_source="screencap", capture_serial=serial(), capture_monotonic=started)
     return img
 
 
@@ -137,16 +195,57 @@ def save_view(img: Image.Image, name: str = "s") -> Path:
     return path
 
 
+_saved_dimensions = ContextVar("hsr_saved_dimensions", default=None)
+
+
+def image_profile(filename: str) -> str:
+    with Image.open(filename) as image:
+        width, height = image.size
+    exact = f'{width}x{height}'
+    profiles = [p.parent.name for p in PROFILES.glob('*/points.json')]
+    if exact in profiles:
+        return exact
+    matches = []
+    for name in profiles:
+        w, h = map(int, name.split('x'))
+        # An 800px archive may already have been rounded before it was scaled back to view width.
+        if abs(height - width * h / w) <= max(1, width / 800):
+            matches.append(name)
+    if len(matches) == 1:
+        return matches[0]
+    raise SystemExit('Не удалось определить профиль изображения. Укажите HSR_PROFILE=ШИРИНАxВЫСОТА.')
+
+
+@contextlib.contextmanager
+def saved_profile(filename: str | None):
+    """Use the archive's calibration for this operation, without consulting a connected device."""
+    if filename is None or os.environ.get("HSR_PROFILE"):
+        yield
+        return
+    dimensions = tuple(map(int, image_profile(filename).split("x")))
+    previous = _saved_dimensions.set(dimensions)
+    try:
+        yield
+    finally:
+        _saved_dimensions.reset(previous)
+
+
 def screen_size() -> tuple[int, int]:
     """Device resolution: HSR_PROFILE=WxH (offline work, tests), else the last screenshot, else a new one."""
+    if dimensions := _saved_dimensions.get():
+        return dimensions
     profile = os.environ.get("HSR_PROFILE")
     if profile:
         width, height = profile.lower().split("x")
         return int(width), int(height)
-    if not SCREEN_FILE.exists():
-        grab()
-    size = json.loads(SCREEN_FILE.read_text())
-    return size["width"], size["height"]
+    try:
+        size = json.loads(SCREEN_FILE.read_text())
+        if (size["serial"] == serial() and type(size["width"]) is int and type(size["height"]) is int
+                and min(size["width"], size["height"]) > 0):
+            return size["width"], size["height"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return screencap().size
 
 
 def profile_dir() -> Path:
@@ -190,10 +289,10 @@ def run(script: str) -> None:
 
     def flush() -> None:
         if pending:
-            invalidate()
             waits = sum(float(cmd.split()[1]) for cmd in pending if cmd.startswith("sleep "))
             gestures = sum(int(cmd.split()[-1]) / 1000 for cmd in pending if cmd.startswith("input swipe"))
-            adb("shell", "; ".join(pending), timeout=ADB_TIMEOUT_S + waits + gestures + BATCH_SECONDS_PER_ACTION * len(pending))
+            with input_batch():
+                adb("shell", "; ".join(pending), timeout=ADB_TIMEOUT_S + waits + gestures + BATCH_SECONDS_PER_ACTION * len(pending))
             pending.clear()
 
     arity = {"tap": (1, 1), "drag": (2, 3), "hold": (1, 2), "wait": (1, 1), "shot": (0, 1)}
@@ -230,8 +329,8 @@ def tap(name: str, wait: float = 0.0) -> None:
 
 def back(wait: float = 1.0) -> None:
     """Android BACK closes the top in-game layer (unit panel, tooltip). On a bare screen it opens a menu."""
-    invalidate()
-    adb("shell", f"input keyevent 4; sleep {wait}")
+    with input_batch():
+        adb("shell", f"input keyevent 4; sleep {wait}")
 
 
 # Screen templates: a crop of a known screen, matched by mean absolute difference.

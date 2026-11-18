@@ -1,2 +1,9 @@
 #!/bin/sh
+if ! command -v adb >/dev/null 2>&1; then
+    sdk_tools="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools"
+    if [ -x "$sdk_tools/adb" ]; then
+        PATH="$sdk_tools:$PATH"
+        export PATH
+    fi
+fi
 exec "$(dirname "$0")/.venv/bin/python" "$(dirname "$0")/hsr.py" "$@"

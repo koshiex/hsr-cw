@@ -6,7 +6,7 @@ import numpy as np
 import device as d
 import ocr
 import parse
-from screen import close_layers, ensure_shop, grab_view, report, slot
+from screen import game_text, close_layers, ensure_shop, grab_view, report, slot
 
 BOND_ICON_X = 65  # bond icons in the left panel; the name text starts at x ~100
 BOND_NAME_MAX_X = 300
@@ -18,7 +18,7 @@ HINT_MAX = 6
 
 
 def tap_text(text: str, wait: float = PANEL_WAIT_S) -> bool:
-    hits = parse.find(ocr.view_text(grab_view(), "ocr_track"), text)
+    hits = parse.find(game_text(grab_view(), "ocr_track"), text)
     if not hits:
         return False
     x, y = parse.center(hits[0])
@@ -28,7 +28,7 @@ def tap_text(text: str, wait: float = PANEL_WAIT_S) -> bool:
 
 def follow() -> str:
     """Press «Следить» on the open panel; «Отменить» means it is tracked already (never pressed)."""
-    rows = ocr.view_text(grab_view(), "ocr_track")
+    rows = game_text(grab_view(), "ocr_track")
     if parse.find(rows, "Отменить"):
         return "already tracked"
     hits = parse.find(rows, "Следить")
@@ -41,7 +41,7 @@ def follow() -> str:
 
 def track_bond(name: str) -> str:
     ensure_shop(False)
-    rows = [r for r in ocr.view_text(grab_view(), "ocr_track") if r[0] < BOND_NAME_MAX_X]
+    rows = [r for r in game_text(grab_view(), "ocr_track") if r[0] < BOND_NAME_MAX_X]
     hits = [r for r in rows if ocr.matches(r[4], [name])]
     if not hits:
         shown = ", ".join(b.name for b in parse.bond_rows(rows))
